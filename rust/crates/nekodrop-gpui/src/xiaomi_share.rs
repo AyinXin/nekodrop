@@ -117,6 +117,10 @@ pub fn open(parent: &Ui, cx: &mut App) {
         let _ = existing.update(cx, |_, window, _| window.activate_window());
         return;
     }
+    thread_local! { static OPENING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    if OPENING.with(|flag| flag.replace(true)) {
+        return;
+    }
     let owner = parent.clone();
     let live = parent.live.clone();
     let (target, scale, _) = placement::target(420., 520., false);
@@ -128,7 +132,7 @@ pub fn open(parent: &Ui, cx: &mut App) {
         ),
     );
     let title = L::t("mx.pairTitle");
-    cx.open_window(
+    let opening = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
@@ -146,7 +150,13 @@ pub fn open(parent: &Ui, cx: &mut App) {
             let live = live.clone();
             cx.new(|cx| Pairing::new(owner, live, cx))
         },
-    ).detach();
+    );
+    cx.spawn(async move |_| {
+        if let Err(e) = opening.await {
+            eprintln!("Could not open Xiaomi pairing: {e}");
+        }
+        OPENING.with(|flag| flag.set(false));
+    }).detach();
 }
 
 /// 自绘小按钮（标签来自运行时本地化字符串）。

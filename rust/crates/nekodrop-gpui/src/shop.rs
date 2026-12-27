@@ -457,7 +457,7 @@ impl Ui {
                     move |s, _, cx| {
                         s.perform("plugin_enabled", json!({"id":key,"enabled":!enabled}), cx)
                     },
-                ));
+                ).aria_label(format!("{} · {}", L::t(if enabled { "store.disable" } else { "store.enable" }), name)));
             }
             let remove = id.clone();
             d = d.child(click(
@@ -474,7 +474,7 @@ impl Ui {
                         move |s, cx| s.perform("remove_plugin", payload, cx),
                     );
                 },
-            ));
+            ).aria_label(format!("{} · {}", L::t("store.uninstall"), text(v, "name"))));
             for (j, perm) in perms.into_iter().enumerate() {
                 let allow = strings(&v["grantedPermissions"]).contains(&perm);
                 let key = id.clone();
@@ -499,7 +499,7 @@ impl Ui {
                                 s.perform("set_plugin_permission", payload, cx);
                             }
                         },
-                    ), label, allow));
+                    ), format!("{} · {}", text(v,"name"), label), allow));
             }
             y += h + 10.;
             if text(v, "category") != "protocol" && !items(&v["settings"]).is_empty() {

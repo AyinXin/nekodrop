@@ -219,7 +219,7 @@ async fn drive(
     let mut prompt=None;
     let mut foreground = false;
     let mut main_was_open = false;
-    let mut login: Option<(usize,Instant)>=None;
+    let mut login: Option<(usize,Instant,u64)>=None;
     let mut main_closed = None;
     let mut panels: Vec<(AnyWindowHandle, isize)> = Vec::new();
     loop {
@@ -268,7 +268,7 @@ async fn drive(
                 match state.control_page.1.as_str() {
                     kind @ ("apple_login"|"xiaomi_login")=>{
                         let i=if kind=="apple_login" {2}else{3};
-                        login=Some((i,Instant::now()));
+                        login=Some((i,Instant::now(),state.control_page.0));
                         open=Some(Page::Settings);
                         tab=Some(i);
                     }
@@ -434,8 +434,9 @@ async fn drive(
                     if page==Send {ui.links_ui.close();}
                     cx.activate(true)
                 }
-                if let Some((i,at))=login {
+                if let Some((i,at,id))=login {
                     if at.elapsed()>Duration::from_secs(5) || !ui.state.mcp.write {
+                        l.send(Action::LoginRequest(id, if ui.state.mcp.write { "timeout" } else { "cancelled" }));
                         login=None;
                     } else if let Some(h)=main {
                         let _=h.update(cx,|owner,w,cx|{
@@ -443,6 +444,7 @@ async fn drive(
                                 login=None;
                                 editor.update(cx,|pane,cx|{
                                     if i==2 {pane.open_login(false,false,w,cx)} else {pane.xiaomi_begin(cx)}
+                                    l.send(Action::LoginRequest(id, "dispatched"));
                                     cx.notify();
                                 });
                             }

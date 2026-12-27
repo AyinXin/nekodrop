@@ -157,7 +157,7 @@ fn field(kind: &str) -> Value {
         "inputs" => {
             json!({"type":"object","maxProperties":16,"additionalProperties":{"type":"string","maxLength":200}})
         }
-        "scalar" => json!({"type":["boolean","integer","string"]}),
+        "scalar" => json!({"type":["boolean","integer","string"],"minimum":0,"maxLength":128}),
         "history" => json!({"type":"string","enum":["open","locate","copy","delete"]}),
         "wifi" => json!({"type":"string","enum":["scan","disconnect"]}),
         "saved" => json!({"type":"string","enum":["connect","forget","auto_on","auto_off"]}),
@@ -169,7 +169,8 @@ fn field(kind: &str) -> Value {
         "page" => {
             json!({"type":"string","enum":["home","general","network","account","sharing","plugins","store","adapter","updates","assistant","wifi","history","send"]})
         }
-        "boolean" | "integer" => json!({"type":kind}),
+        "boolean" => json!({"type":"boolean"}),
+        "integer" => json!({"type":"integer","minimum":0}),
         _ => {
             json!({"type":"string","minLength":if kind=="query"{0}else{1},"maxLength":if kind=="text"{4096}else{256}})
         }
@@ -206,7 +207,7 @@ impl Tool {
                     "scalar" => {
                         v.is_boolean()
                             || v.is_u64()
-                            || v.as_str().is_some_and(|s| s.len() <= 128 && clean(s))
+                            || v.as_str().is_some_and(|s| s.chars().count() <= 128 && clean(s))
                     }
                     "paths" => v.as_array().is_some_and(|a| {
                         (1..=16).contains(&a.len())

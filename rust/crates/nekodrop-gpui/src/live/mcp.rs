@@ -18,6 +18,7 @@ use tokio::{
 
 mod buffers;
 mod controls;
+pub(super) use controls::Pending;
 mod query;
 mod system;
 pub(crate) fn feedback_system() -> Value {

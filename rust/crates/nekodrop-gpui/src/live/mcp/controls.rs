@@ -184,14 +184,98 @@ fn ticket(tool: &Tool, a: &Value, s: &Snapshot, generation: u64) -> Result<Value
     Ok(json!({"prompt":prompt,"generation":generation,"target":target,"args":a,"name":tool.name}))
 }
 
+// Only the actor authorizes a request and dispatches a transfer. File checks,
+// clipboard access and Explorer may block, so run those on a blocking worker.
 enum Plan {
+    LocalIo,
     Read(Value),
     Run(Action),
     Request(&'static str, Value),
 }
 use Plan::*;
 
+pub(in crate::live) struct Pending {
+    generation: u64,
+    tool: &'static Tool,
+    call: Call,
+    result: Result<Plan>,
+}
+
+fn local_io(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
+    let result = match name {
+        "stage_files" => {
+            let paths = a["paths"]
+                .as_array()
+                .ok_or(BAD)?
+                .iter()
+                .map(|v| v.as_str().unwrap_or_default().to_owned())
+                .collect::<Vec<_>>();
+            if paths
+                .iter()
+                .any(|p| !local_path(p) || !Path::new(p).exists())
+            {
+                return Err(BAD);
+            }
+            return Ok(Run(Action::Stage(paths)));
+        }
+        "send_files" | "send_text" | "send_link" | "send_clipboard" | "transfer_retry" => {
+            return send(name, a, s);
+        }
+        "clipboard_text" => {
+            json!({"text":clipboard::read_clipboard_text().map_err(|_|STALE)?.chars().take(4096).collect::<String>()})
+        }
+        "clipboard_copy" => {
+            clipboard::set_clipboard_text(a["text"].as_str().ok_or(BAD)?).map_err(|_| STALE)?;
+            json!({"status":"completed"})
+        }
+        "history_item" => return history(a, s),
+        _ => return Err(BAD),
+    };
+    Ok(Read(result))
+}
+
 impl Access {
+    pub(in crate::live) fn finish_io(
+        &mut self,
+        pending: Pending,
+        s: &mut Snapshot,
+    ) -> Option<Action> {
+        let Pending {
+            generation,
+            tool,
+            call: (req, reply, approval),
+            result,
+        } = pending;
+        if reply.is_closed() {
+            return None;
+        }
+        self.expire(&mut s.mcp);
+        if self.generation != generation
+            || authorize(tool.name, s.mcp.enabled, s.mcp.write).is_err()
+        {
+            let _ = reply.send(json!({"error":"access_changed"}));
+            return None;
+        }
+        let response = match result {
+            Ok(Run(action)) => {
+                // Reject replaced devices or changed history after a slow disk read.
+                if ticket(tool, &req["arguments"], s, generation).is_ok_and(|t| Some(t) == approval)
+                {
+                    return reply
+                        .send(json!({"status":"requested","verified":false}))
+                        .ok()
+                        .map(|_| action);
+                }
+                json!({"error": STALE})
+            }
+            Ok(Read(v)) => v,
+            Err(e) => json!({"error":e}),
+            _ => json!({"error":BAD}),
+        };
+        let _ = reply.send(response);
+        None
+    }
+
     pub(in crate::live) fn control(
         &mut self,
         tool: &'static Tool,
@@ -199,6 +283,7 @@ impl Access {
         s: &mut Snapshot,
         d: &Desktop,
         tr: &mut crate::live::transfers::Transfers,
+        io: &mut tokio::task::JoinSet<Pending>,
     ) -> Option<Action> {
         let (req, reply, approval) = call;
         if reply.is_closed() {
@@ -226,9 +311,9 @@ impl Access {
                         .ok_or(STALE)?;
                     challenge["transfer"] = json!(id);
                 }
-                match approval {
+                match approval.as_ref() {
                     None => return Ok(Read(json!({"_consent":challenge}))),
-                    Some(previous) if previous != challenge => return Err(STALE),
+                    Some(previous) if previous != &challenge => return Err(STALE),
                     _ => {}
                 }
                 if tool.name == "transfer_cancel" {
@@ -241,7 +326,11 @@ impl Access {
                     return Ok(Read(json!({"status":"requested","verified":false})));
                 }
             }
-            plan(tool.name, args, s, d, !tr.finished())
+            let result = plan(tool.name, args, s, d, !tr.finished())?;
+            if matches!(&result, LocalIo) && !io.is_empty() {
+                return Err("busy");
+            }
+            Ok(result)
         })();
         if !matches!(&result,Ok(Read(v)) if v["_consent"].is_object()) {
             s.mcp.calls += 1;
@@ -262,6 +351,28 @@ impl Access {
         match result {
             Err(code) => {
                 let _ = reply.send(json!({"error":code}));
+            }
+            Ok(LocalIo) => {
+                let generation = self.generation;
+                let snap = Snapshot {
+                    devices: s.devices.clone(),
+                    links: s.links.clone(),
+                    history: s.history.clone(),
+                    ..Snapshot::default()
+                };
+                io.spawn_blocking(move || {
+                    let result = if reply.is_closed() {
+                        Err(STALE)
+                    } else {
+                        local_io(tool.name, &req["arguments"], &snap)
+                    };
+                    Pending {
+                        generation,
+                        tool,
+                        call: (req, reply, approval),
+                        result,
+                    }
+                });
             }
             Ok(Read(data)) => {
                 let _ = reply.send(data);
@@ -558,21 +669,7 @@ fn plan(name: &str, a: &Value, s: &mut Snapshot, d: &Desktop, busy: bool) -> Res
         "staged_list" => {
             json!({"paths":s.files.iter().take(64).collect::<Vec<_>>(),"count":s.files.len()})
         }
-        "stage_files" => {
-            let paths = a["paths"]
-                .as_array()
-                .ok_or(BAD)?
-                .iter()
-                .map(|v| v.as_str().unwrap_or_default().to_owned())
-                .collect::<Vec<_>>();
-            if paths
-                .iter()
-                .any(|p| !local_path(p) || !Path::new(p).exists())
-            {
-                return Err(BAD);
-            }
-            return Ok(Run(Action::Stage(paths)));
-        }
+        "stage_files" => return Ok(LocalIo),
         "stage_remove" => {
             let path = s
                 .files
@@ -582,16 +679,8 @@ fn plan(name: &str, a: &Value, s: &mut Snapshot, d: &Desktop, busy: bool) -> Res
             return Ok(Run(Action::Unstage(path.clone())));
         }
         "stage_clear" => return Ok(Run(Action::Clear)),
-        "send_files" | "send_text" | "send_link" | "send_clipboard" | "transfer_retry" => {
-            return send(name, a, s);
-        }
-        "clipboard_text" => {
-            json!({"text":clipboard::read_clipboard_text().map_err(|_|STALE)?.chars().take(4096).collect::<String>()})
-        }
-        "clipboard_copy" => {
-            clipboard::set_clipboard_text(a["text"].as_str().ok_or(BAD)?).map_err(|_| STALE)?;
-            json!({"status":"completed"})
-        }
+        "send_files" | "send_text" | "send_link" | "send_clipboard" | "transfer_retry"
+        | "clipboard_text" | "clipboard_copy" | "history_item" => return Ok(LocalIo),
         "receive_answer" => {
             let p = s
                 .devices
@@ -627,7 +716,6 @@ fn plan(name: &str, a: &Value, s: &mut Snapshot, d: &Desktop, busy: bool) -> Res
                     "bytes":r.bytes,"when":r.when,"paths":r.paths.iter().take(3).collect::<Vec<_>>() })).collect::<Vec<_>>();
             json!({"items":rows})
         }
-        "history_item" => return history(a, s),
         "preferences_get" => {
             let settings = json!(d.core.settings().map_err(|_| STALE)?);
             let default = json!(Settings::default());
@@ -822,9 +910,10 @@ fn plan(name: &str, a: &Value, s: &mut Snapshot, d: &Desktop, busy: bool) -> Res
             json!({"revision":page.rev,"controls":controls})
         }
         "account_status" => {
-            json!({"apple_present":s.apple_present,"xiaomi_signed_in":crate::live::accounts::xiaomi()["signedIn"]})
+            json!({"login_request":s.login_request,"apple_present":s.apple_present,"xiaomi_signed_in":crate::live::accounts::xiaomi()["signedIn"]})
         }
         "account_login" => {
+            s.login_request = Some("pending");
             s.control_page = (
                 s.control_page.0.wrapping_add(1),
                 format!("{}_login", a["account"].as_str().ok_or(BAD)?),
@@ -848,6 +937,9 @@ fn plan(name: &str, a: &Value, s: &mut Snapshot, d: &Desktop, busy: bool) -> Res
             ));
         }
         "desktop_page" => {
+            if s.login_request == Some("pending") {
+                s.login_request = Some("cancelled");
+            }
             s.control_page = (
                 s.control_page.0.wrapping_add(1),
                 a["page"].as_str().ok_or(BAD)?.to_owned(),
@@ -937,6 +1029,31 @@ mod tests {
             assert!(!confirm(prompt, &tx));
         }
     }
+    #[test]
+    fn file_preparation_checks_the_original_grant_before_staging() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let a = json!({"paths":[file.path()]});
+        let mut s = Snapshot::default();
+        s.mcp.enabled = true;
+        s.mcp.write = true;
+        let tool = nekodrop_mcp::controls::find("stage_files").unwrap();
+        let mut access = Access::default();
+        for generation in [0, 1] {
+            let (reply, mut rx) = tokio::sync::oneshot::channel();
+            let approved = ticket(tool, &a, &s, 0).unwrap();
+            let pending = Pending {
+                tool,
+                generation: 0,
+                call: (json!({"arguments":a}), reply, Some(approved)),
+                result: local_io(tool.name, &a, &s),
+            };
+            access.generation = generation;
+            let action = access.finish_io(pending, &mut s);
+            assert_eq!(matches!(action, Some(Action::Stage(_))), generation == 0);
+            assert_eq!(rx.try_recv().unwrap()["error"].is_string(), generation != 0);
+        }
+    }
+
     #[test]
     fn paths_and_secrets() {
         for path in [
