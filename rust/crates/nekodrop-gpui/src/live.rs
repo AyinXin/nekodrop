@@ -2333,9 +2333,10 @@ fn upgrade_settings_window() {
             assert!(!std::env::current_exe().unwrap().with_file_name("nekodrop-engine.exe").exists());
             ui.live = Some(l.clone());
             let (tx, rx) = std::sync::mpsc::channel();
-            super::shell::start(&ui, cx, tx, rx).unwrap();
+            let startup = super::shell::start(&ui, cx, tx, rx).unwrap().unwrap();
             let link = l.clone();
             cx.spawn(async move |cx| {
+                startup.await.unwrap();
                 let mut version = 0;
                 let mut last = String::new();
                 loop {

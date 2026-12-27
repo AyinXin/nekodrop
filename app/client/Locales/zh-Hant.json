@@ -1,4 +1,5 @@
 {
+  "link.groupName": "裝置群組名稱",
   "link.manage": "關聯裝置",
   "link.rediscover": "重新發現 AirDrop 後，請確認關聯。",
   "link.confirm": "待確認",

@@ -155,16 +155,15 @@ pub fn start(
     let anchor = open_anchor(cx);
     let ui = base.clone();
     Ok(Some(cx.spawn(async move |cx| {
-        if let Err(e) = anchor.await {
-            host.stop();
-            return Err(format!("Could not initialize the tray: {e}"));
-        }
+        // The anchor only keeps the process alive after closing the last
+        // window. Even without it, keep the native host and live UI working.
+        let ready = anchor.await.map(|_| ()).map_err(|e| format!("Could not initialize the tray: {e}"));
         cx.update(move |cx| {
             cx.spawn(async move |cx| {
                 drive(cx, ui, l, settings, repo, host, rx).await;
             }).detach();
         });
-        Ok(())
+        ready
     })))
 }
 // The settings editor shares the Main window. It must not count as a

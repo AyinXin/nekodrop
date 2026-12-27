@@ -1,4 +1,5 @@
 {
+  "link.groupName": "デバイスグループ名",
   "link.manage": "デバイスの関連付け",
   "link.rediscover": "AirDrop が再検出されたら、関連付けを確認してください。",
   "link.confirm": "要確認",

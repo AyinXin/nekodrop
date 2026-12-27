@@ -185,7 +185,7 @@ impl Ui {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                     s.prefs.message=L::t("plugin.copied");
                 }
-            }));
+            }).aria_label(format!("{} · {}", L::t("mcp.copy"), L::t(key))));
         }
         root = setup.place(root, &mut top);
         let mut activity = forms::Group::new();

@@ -1,4 +1,5 @@
 {
+  "link.groupName": "Nombre del grupo de dispositivos",
   "link.manage": "Dispositivos vinculados",
   "link.rediscover": "Confirma el vínculo cuando reaparezca AirDrop.",
   "link.confirm": "Por confirmar",
