@@ -1,6 +1,15 @@
 param([Parameter(Mandatory=$true)][string]$Exe,[ValidateSet("offer","keyboard","settings")][string]$Mode="offer",[string]$CaptureDir="")
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+if ($Mode -eq 'offer') {
+    $pe=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path $Exe).Path))
+    $manifest=[regex]::Match($pe,'(?s)<assembly\s[^>]*>.*?</assembly>').Value
+    foreach ($required in 'Microsoft.Windows.Common-Controls','6.0.0.0','8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a','PerMonitorV2') {
+        if (!$manifest.Contains($required)) { throw "Missing manifest declaration: $required" }
+    }
+    $pe=$null
+    "PASS: GPUI embeds the Windows compatibility, DPI and common controls declarations"
+}
 $env:LOCALAPPDATA="$env:RUNNER_TEMP/nekodrop-uia"
 $env:APPDATA=$env:LOCALAPPDATA
 $argsList = '--snapshot --one-peer --locale=en'

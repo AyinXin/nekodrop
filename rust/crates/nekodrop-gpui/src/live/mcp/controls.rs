@@ -188,6 +188,7 @@ fn ticket(tool: &Tool, a: &Value, s: &Snapshot, generation: u64) -> Result<Value
 // clipboard access and Explorer may block, so run those on a blocking worker.
 enum Plan {
     LocalIo,
+    Completed,
     Read(Value),
     Run(Action),
     Request(&'static str, Value),
@@ -199,9 +200,23 @@ pub(in crate::live) struct Pending {
     tool: &'static Tool,
     call: Call,
     result: Result<Plan>,
+    text: Draft,
 }
 
-fn local_io(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
+// A prepared text file belongs to this call until the actor accepts the send.
+#[derive(Default)]
+struct Draft(Option<PathBuf>);
+impl Drop for Draft {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+type Check<'a> = &'a dyn Fn() -> Result<()>;
+
+fn local_io(name: &str, a: &Value, s: &Snapshot, check: Check, draft: &mut Draft) -> Result<Plan> {
+    check()?;
     let result = match name {
         "stage_files" => {
             let paths = a["paths"]
@@ -219,16 +234,17 @@ fn local_io(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
             return Ok(Run(Action::Stage(paths)));
         }
         "send_files" | "send_text" | "send_link" | "send_clipboard" | "transfer_retry" => {
-            return send(name, a, s);
+            return send(name, a, s, check, draft);
         }
         "clipboard_text" => {
             json!({"text":clipboard::read_clipboard_text().map_err(|_|STALE)?.chars().take(4096).collect::<String>()})
         }
         "clipboard_copy" => {
+            check()?;
             clipboard::set_clipboard_text(a["text"].as_str().ok_or(BAD)?).map_err(|_| STALE)?;
-            json!({"status":"completed"})
+            return Ok(Completed);
         }
-        "history_item" => return history(a, s),
+        "history_item" => return history(a, s, check),
         _ => return Err(BAD),
     };
     Ok(Read(result))
@@ -245,8 +261,16 @@ impl Access {
             tool,
             call: (req, reply, approval),
             result,
+            mut text,
         } = pending;
+        self.active_io.take();
         if reply.is_closed() {
+            return None;
+        }
+        // A native action already submitted while permitted cannot be undone.
+        // Never report it as rejected because the grant changed afterwards.
+        if matches!(&result, Ok(Completed)) {
+            let _ = reply.send(json!({"status":"completed"}));
             return None;
         }
         self.expire(&mut s.mcp);
@@ -264,7 +288,10 @@ impl Access {
                     return reply
                         .send(json!({"status":"requested","verified":false}))
                         .ok()
-                        .map(|_| action);
+                        .map(|_| {
+                            text.0.take();
+                            action
+                        });
                 }
                 json!({"error": STALE})
             }
@@ -352,7 +379,13 @@ impl Access {
             Err(code) => {
                 let _ = reply.send(json!({"error":code}));
             }
+            Ok(Completed) => {
+                let _ = reply.send(json!({"status":"completed"}));
+            }
             Ok(LocalIo) => {
+                let (permit, cancel) = tokio::sync::oneshot::channel();
+                self.active_io = Some(cancel);
+                let until = self.until;
                 let generation = self.generation;
                 let snap = Snapshot {
                     devices: s.devices.clone(),
@@ -361,12 +394,20 @@ impl Access {
                     ..Snapshot::default()
                 };
                 io.spawn_blocking(move || {
-                    let result = if reply.is_closed() {
-                        Err(STALE)
-                    } else {
-                        local_io(tool.name, &req["arguments"], &snap)
+                    let check = || {
+                        if reply.is_closed()
+                            || permit.is_closed()
+                            || until.is_some_and(|end| std::time::Instant::now() >= end)
+                        {
+                            Err("access_changed")
+                        } else {
+                            Ok(())
+                        }
                     };
+                    let mut text = Draft::default();
+                    let result = local_io(tool.name, &req["arguments"], &snap, &check, &mut text);
                     Pending {
+                        text,
                         generation,
                         tool,
                         call: (req, reply, approval),
@@ -464,7 +505,7 @@ fn local_path(s: &str) -> bool {
         && !s[2..].contains(':')
         && !s.chars().any(char::is_control)
 }
-fn send(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
+fn send(name: &str, a: &Value, s: &Snapshot, check: Check, draft: &mut Draft) -> Result<Plan> {
     let peer = s
         .devices
         .iter()
@@ -478,18 +519,23 @@ fn send(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
             .map(|v| v.as_str().unwrap_or_default().to_owned())
             .collect(),
         "send_link" => vec![a["url"].as_str().ok_or(BAD)?.to_owned()],
-        "send_clipboard" => clipboard::extract_clipboard_payload(),
-        "send_text" => vec![
-            nekodrop_win_shell::ole_drop::write_shared_temp(
+        "send_clipboard" => {
+            check()?;
+            clipboard::extract_clipboard_payload()
+        }
+        "send_text" => {
+            check()?;
+            let path = nekodrop_win_shell::ole_drop::write_shared_temp(
                 None,
                 "message",
                 ".txt",
                 a["text"].as_str().ok_or(BAD)?.as_bytes(),
             )
-            .map_err(|_| "storage")?
-            .to_string_lossy()
-            .into_owned(),
-        ],
+            .map_err(|_| "storage")?;
+            let name = path.to_string_lossy().into_owned();
+            draft.0 = Some(path);
+            vec![name]
+        }
         "transfer_retry" => {
             let r = s
                 .history
@@ -522,7 +568,7 @@ fn send(name: &str, a: &Value, s: &Snapshot) -> Result<Plan> {
     )))
 }
 
-fn history(a: &Value, s: &Snapshot) -> Result<Plan> {
+fn history(a: &Value, s: &Snapshot, check: Check) -> Result<Plan> {
     let r = s.history.iter().find(|r| a["id"] == r.id).ok_or(STALE)?;
     match a["operation"].as_str().ok_or(BAD)? {
         "delete" => return Ok(Run(Action::Delete(Some(r.id.clone())))),
@@ -534,6 +580,7 @@ fn history(a: &Value, s: &Snapshot) -> Result<Plan> {
                 .map(PathBuf::from)
                 .collect::<Vec<_>>();
             let link = TransferHistory::is_web_url(&r.url).then_some(r.url.as_str());
+            check()?;
             if paths.is_empty() && link.is_none()
                 || !clipboard::set_clipboard_dual(&paths, link, r.is_received()).ok
             {
@@ -560,6 +607,7 @@ fn history(a: &Value, s: &Snapshot) -> Result<Plan> {
                 dir.to_string_lossy().into_owned()
             };
             let text: Vec<_> = target.encode_utf16().chain([0]).collect();
+            check()?;
             let status = unsafe {
                 windows_sys::Win32::UI::Shell::ShellExecuteW(
                     std::ptr::null_mut(),
@@ -576,7 +624,7 @@ fn history(a: &Value, s: &Snapshot) -> Result<Plan> {
         }
         _ => return Err(BAD),
     }
-    Ok(Read(json!({"status":"completed"})))
+    Ok(Completed)
 }
 
 fn options(p: &Value) -> Vec<Value> {
@@ -1045,7 +1093,8 @@ mod tests {
                 tool,
                 generation: 0,
                 call: (json!({"arguments":a}), reply, Some(approved)),
-                result: local_io(tool.name, &a, &s),
+                text: Draft::default(),
+                result: local_io(tool.name, &a, &s, &|| Ok(()), &mut Draft::default()),
             };
             access.generation = generation;
             let action = access.finish_io(pending, &mut s);
@@ -1054,6 +1103,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn revoked_io_has_no_native_side_effect_and_drops_text() {
+        let mut s = Snapshot::default();
+        let mut access = Access::default();
+        let (permit, cancel) = tokio::sync::oneshot::channel();
+        access.active_io = Some(cancel);
+        access.configure(&mut s.mcp, false, false);
+        assert!(permit.is_closed());
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path().to_owned();
+        let mut draft = Draft(Some(path.clone()));
+        drop(file.keep().unwrap());
+        let result = local_io(
+            "send_text",
+            &json!({}),
+            &s,
+            &|| Err("access_changed"),
+            &mut draft,
+        );
+        assert!(matches!(result, Err("access_changed")));
+        drop(draft);
+        assert!(!path.exists());
+    }
     #[test]
     fn paths_and_secrets() {
         for path in [

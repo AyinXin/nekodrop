@@ -826,6 +826,8 @@ impl Ui {
                     .role(Role::Tab).aria_label(label).aria_selected(sel)
                     .accessibility_id(format!("navigation-{i}"))
                     .on_key_down(cx.listener(|_, e: &KeyDownEvent, w, cx| {
+                        let mods = &e.keystroke.modifiers;
+                        if mods.alt || mods.control || mods.platform || mods.shift { return; }
                         match e.keystroke.key.as_str() {
                             "up" | "left" => w.focus_prev(cx),
                             "down" | "right" => w.focus_next(cx),
@@ -1036,6 +1038,8 @@ impl Ui {
                     .role(Role::Tab).aria_label(label).aria_selected(sel)
                     .accessibility_id(format!("navigation-{i}"))
                     .on_key_down(cx.listener(|_, e: &KeyDownEvent, w, cx| {
+                        let mods = &e.keystroke.modifiers;
+                        if mods.alt || mods.control || mods.platform || mods.shift { return; }
                         match e.keystroke.key.as_str() {
                             "up" | "left" => w.focus_prev(cx),
                             "down" | "right" => w.focus_next(cx),

@@ -2348,7 +2348,7 @@ fn upgrade_settings_window() {
             let startup = super::shell::start(&ui, cx, tx, rx).unwrap().unwrap();
             let link = l.clone();
             cx.spawn(async move |cx| {
-                startup.await.unwrap();
+                if let Err(warning) = startup.await { eprintln!("{warning}"); }
                 let mut version = 0;
                 let mut last = String::new();
                 loop {

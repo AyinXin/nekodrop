@@ -148,7 +148,12 @@ pub fn open(parent: &Ui, cx: &mut App) {
             window.set_window_title(&title);
             let owner = owner.clone();
             let live = live.clone();
-            cx.new(|cx| Pairing::new(owner, live, cx))
+            cx.new(|cx| {
+                let pairing = Pairing::new(owner, live, cx);
+                let focus = pairing.ssid.read(cx).focus.clone();
+                if let Some(handle) = focus { handle.focus(window, cx); }
+                pairing
+            })
         },
     );
     cx.spawn(async move |_| {

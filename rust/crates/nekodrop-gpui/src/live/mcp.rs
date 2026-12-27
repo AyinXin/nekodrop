@@ -33,6 +33,7 @@ pub(super) struct Access {
     )>,
     until: Option<Instant>,
     generation: u64,
+    active_io: Option<oneshot::Receiver<()>>,
     undo: Option<(bool, bool)>,
     dropped: u64,
     audit: std::collections::VecDeque<Value>,
@@ -183,6 +184,7 @@ impl Access {
         }
     }
     pub(super) fn configure(&mut self, state: &mut Status, on: bool, write: bool) {
+        self.active_io.take();
         self.generation = self.generation.wrapping_add(1);
         if !on {
             if let Some((t, _)) = self.listener.take() {
@@ -225,6 +227,7 @@ impl Access {
     }
     pub(super) fn expire(&mut self, s: &mut Status) -> bool {
         if self.until.is_some_and(|end| Instant::now() >= end) {
+            self.active_io.take();
             self.until = None;
             s.write = false;
             s.tune = false;
