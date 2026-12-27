@@ -160,6 +160,7 @@ impl Finder {
 
 impl Render for Finder {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let size = w.viewport_size();
         let width = f32::from(size.width);
         let height = f32::from(size.height);

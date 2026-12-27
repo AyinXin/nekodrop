@@ -175,9 +175,9 @@ struct Pairing {
 
 impl Pairing {
     fn new(owner: Ui, live: Option<live::Live>, cx: &mut Context<Self>) -> Self {
-        let ssid = Edit::make(cx, String::new(), false);
+        let ssid = Edit::named(cx, String::new(), false, L::t("mx.ssid"));
         ssid.update(cx, |edit, _| edit.limit = Some(64));
-        let key = Edit::make(cx, String::new(), true);
+        let key = Edit::named(cx, String::new(), true, L::t("mx.networkKey"));
         key.update(cx, |edit, _| edit.limit = Some(128));
         let mut pairing = Pairing {
             _parent: owner,
@@ -364,6 +364,7 @@ impl Pairing {
 
 impl Render for Pairing {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let endpoint = if self.ready && !self.ip.is_empty() {
             L::f("mx.endpoint", &[&self.ip, &self.port])
         } else {

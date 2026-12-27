@@ -124,9 +124,9 @@ pub fn start(
     cx: &mut App,
     tx: mpsc::Sender<E>,
     rx: mpsc::Receiver<E>,
-) -> Result<(), String> {
+) -> Result<Option<Task<Result<(), String>>>, String> {
     let Some(l) = base.live.clone() else {
-        return Ok(());
+        return Ok(None);
     };
     let path = AppPaths::discover().map_err(|e| e.to_string())?.settings;
     let repo = SettingsRepository(path);
@@ -154,16 +154,18 @@ pub fn start(
     )?;
     let anchor = open_anchor(cx);
     let ui = base.clone();
-    cx.spawn(async move |cx| {
+    Ok(Some(cx.spawn(async move |cx| {
         if let Err(e) = anchor.await {
-            eprintln!("Could not initialize the tray: {e}");
             host.stop();
-            cx.update(|cx| cx.quit());
-            return;
+            return Err(format!("Could not initialize the tray: {e}"));
         }
-        drive(cx, ui, l, settings, repo, host, rx).await;
-    }).detach();
-    Ok(())
+        cx.update(move |cx| {
+            cx.spawn(async move |cx| {
+                drive(cx, ui, l, settings, repo, host, rx).await;
+            }).detach();
+        });
+        Ok(())
+    })))
 }
 // The settings editor shares the Main window. It must not count as a
 // discovery panel just because the host HWND is open or has focus.

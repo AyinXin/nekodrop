@@ -92,7 +92,20 @@ async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<
                 if !controlled || !initial || !v["_consent"].is_object() { break v; }
                 let ticket = v["_consent"].clone();
                 let text = ticket["prompt"].as_str().unwrap_or_default().to_owned();
-                if !tokio::task::spawn_blocking(move || controls::confirm(&text)).await.unwrap_or(false) {
+                // A client sends exactly one request, then waits for our reply.
+                // Dropping the receiver (disconnect, timeout, or service stop)
+                // also dismisses the native dialog on its next timer tick.
+                let (answer, decision) = oneshot::channel();
+                tokio::task::spawn_blocking(move || {
+                    let approved = controls::confirm(&text, &answer);
+                    let _ = answer.send(approved);
+                });
+                let accepted = tokio::select! {
+                    biased;
+                    _ = pipe.read_u8() => return Err(io::ErrorKind::BrokenPipe.into()),
+                    result = decision => result.unwrap_or(false),
+                };
+                if !accepted {
                     break json!({"error":"declined"});
                 }
                 approval = Some(ticket);

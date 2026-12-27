@@ -13,17 +13,66 @@ const BAD: &str = "bad_argument";
 const STALE: &str = "stale_target";
 type Result<T> = std::result::Result<T, &'static str>;
 
-pub(super) fn confirm(prompt: &str) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    let text: Vec<_> = prompt.encode_utf16().chain([0]).collect();
-    let title: Vec<_> = "nekodrop · MCP".encode_utf16().chain([0]).collect();
+type Decision = tokio::sync::oneshot::Sender<bool>;
+
+pub(super) fn confirm(prompt: &str, decision: &Decision) -> bool {
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::{Controls::*, WindowsAndMessaging::*};
+    unsafe extern "system" fn tick(hwnd: HWND, msg: i32, _: usize, _: isize, ptr: isize) -> i32 {
+        // TaskDialogIndirect is synchronous; the sender outlives its callbacks.
+        if msg == TDN_TIMER && unsafe { &*(ptr as *const Decision) }.is_closed() {
+            unsafe {
+                PostMessageW(hwnd, TDM_CLICK_BUTTON as u32, IDNO as usize, 0);
+            }
+        }
+        0
+    }
+    if decision.is_closed() {
+        return false;
+    }
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let title = wide("nekodrop · MCP");
+    let full = wide(prompt);
+    let preview = if prompt.chars().count() > 620 {
+        let head: String = prompt.chars().take(420).collect();
+        let tail: String = prompt
+            .chars()
+            .rev()
+            .take(125)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        Some(wide(&format!(
+            "{head}…{tail}\n\n已折叠部分参数，展开查看全部 / Expand for full details"
+        )))
+    } else {
+        None
+    };
+    let mut button = IDNO;
+    // Common Controls v6 is selected by the GPUI application manifest.
     unsafe {
-        MessageBoxW(
+        let mut cfg: TASKDIALOGCONFIG = std::mem::zeroed();
+        cfg.cbSize = std::mem::size_of_val(&cfg) as u32;
+        cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CALLBACK_TIMER;
+        cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
+        cfg.nDefaultButton = IDNO;
+        cfg.pszWindowTitle = title.as_ptr();
+        cfg.pszContent = full.as_ptr();
+        if let Some(short) = &preview {
+            cfg.pszContent = short.as_ptr();
+            cfg.pszExpandedInformation = full.as_ptr();
+        }
+        cfg.pfCallback = Some(tick);
+        cfg.lpCallbackData = decision as *const Decision as isize;
+        TaskDialogIndirect(
+            &cfg,
+            &mut button,
             std::ptr::null_mut(),
-            text.as_ptr(),
-            title.as_ptr(),
-            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND,
-        ) == IDYES
+            std::ptr::null_mut(),
+        ) == 0
+            && button == IDYES
+            && !decision.is_closed()
     }
 }
 
@@ -125,7 +174,7 @@ fn ticket(tool: &Tool, a: &Value, s: &Snapshot, generation: u64) -> Result<Value
             prompt.push_str(&format!("\n{label}: {v}"));
         }
     }
-    if prompt.chars().count() > 2200
+    if prompt.encode_utf16().count() > 30_000
         || prompt
             .chars()
             .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
@@ -868,6 +917,25 @@ mod tests {
         assert_ne!(accept["prompt"], decline["prompt"]);
         s.devices[0]["ask"]["receiving"] = json!(true);
         assert!(ticket(tool, &a, &s, 1).is_err());
+    }
+    #[test]
+    fn consent_retains_long_arguments_and_dismisses_abandoned_requests() {
+        let mut s = Snapshot::default();
+        s.devices.push(json!({"id":"a","name":"Phone"}));
+        for (name, a) in [
+            ("send_text", json!({"device":"a","text":"x".repeat(4096)})),
+            ("stage_files", json!({"paths":vec!["x".repeat(512);16]})),
+        ] {
+            let tool = nekodrop_mcp::controls::find(name).unwrap();
+            assert!(tool.valid(&a));
+            let challenge = ticket(tool, &a, &s, 1).unwrap();
+            assert_eq!(challenge["args"], a);
+            let prompt = challenge["prompt"].as_str().unwrap();
+            assert!(prompt.len() > 2200);
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            drop(rx);
+            assert!(!confirm(prompt, &tx));
+        }
     }
     #[test]
     fn paths_and_secrets() {

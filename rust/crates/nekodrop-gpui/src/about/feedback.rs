@@ -52,6 +52,7 @@ pub(super) fn open(ui: &mut Ui, owner: &mut Window, cx: &mut Context<Ui>) {
     let Some(live) = ui.live.clone() else { return };
     let handle = placement::handle(owner);
     let pos = Bounds::new(owner.bounds().center() - point(px(262.), px(284.)), size(px(524.), px(568.)));
+    chrome::set_owner_enabled(handle, false);
     let result = cx.open_window(WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(pos)),
         titlebar: None, is_resizable: false, is_minimizable: false,
@@ -90,9 +91,8 @@ pub(super) fn open(ui: &mut Ui, owner: &mut Window, cx: &mut Context<Ui>) {
         })
     });
     cx.spawn(async move |weak, cx| {
-        if result.await.is_ok() {
-            chrome::set_owner_enabled(handle, false);
-        } else {
+        if result.await.is_err() {
+            chrome::set_owner_enabled(handle, true);
             let _ = weak.update(cx, |ui, cx| { ui.prefs.message = L::t("about.failed"); cx.notify(); });
         }
     }).detach();
@@ -222,6 +222,7 @@ impl Form {
 
 impl Render for Form {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let mut d = div().on_key_down(accessibility::dialog_tab).size_full().relative().bg(material::background(w, cx)).font_family(ui_face())
             .child(at(0.,0.,480.,42.).window_control_area(WindowControlArea::Drag))
             .child(strong(txt(20.,21.,438.,L::t("about.bug"),14.,INK)))

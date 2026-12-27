@@ -2,6 +2,7 @@
 //! Canonical (key, zh, en) localization table matching `L10n.cs`.
 
 pub static STRINGS: &[(&str, &str, &str)] = &[
+    ("link.groupName", "设备组名称", "Device group name"),
     ("link.manage", "关联设备", "Linked devices"),
     ("link.rediscover", "重新发现 AirDrop 后，请确认关联。", "Confirm the link when AirDrop reappears."),
     ("link.confirm", "待确认", "Confirm again"),

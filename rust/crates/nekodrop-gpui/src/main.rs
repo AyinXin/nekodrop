@@ -859,27 +859,37 @@ fn main() {
         })
         .detach();
 
-        if let Err(e) = shell::start(&ui, cx, tx, rx) {
-            ui.state.error = e
-        }
-        if !background || ui.live.is_none() || !ui.state.error.is_empty() {
-            if ui.demo && args.iter().any(|a| a=="--demo-rail") {
-                for (id, name, icon) in [("phone","通知互联","phone"),("notes","Notes","note")] {
-                    let page = serde_json::json!({"schema":"nekopage/1","route":"home","icon":icon,
-                        "sections":[{"rows":[{"title":name}]}]});
-                    let _ = ui.state.apps.mount(&format!("plugin:demo.{id}"), name, &page, false);
-                }
+        let startup = shell::start(&ui, cx, tx, rx);
+        cx.spawn(async move |cx| {
+            let result = match startup {
+                Ok(Some(task)) => task.await,
+                Ok(None) => Ok(()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = result {
+                ui.state.error = e;
             }
-            let preview=ui.demo && args.windows(2).find(|a|a[0]=="--app-page").is_some_and(|a|{
-                let path=std::path::Path::new(&a[1]);
-                if !path.metadata().is_ok_and(|m|m.is_file()&&m.len()<=65536){return false}
-                let Some(page)=std::fs::read(path).ok().and_then(|b|serde_json::from_slice::<serde_json::Value>(&b).ok())else{return false};
-                ui.state.apps.mount("plugin:preview","Preview",&page,false).is_ok()
+            cx.update(move |cx| {
+                if !background || ui.live.is_none() || !ui.state.error.is_empty() {
+                    if ui.demo && args.iter().any(|a| a=="--demo-rail") {
+                        for (id, name, icon) in [("phone","通知互联","phone"),("notes","Notes","note")] {
+                            let page = serde_json::json!({"schema":"nekopage/1","route":"home","icon":icon,
+                                "sections":[{"rows":[{"title":name}]}]});
+                            let _ = ui.state.apps.mount(&format!("plugin:demo.{id}"), name, &page, false);
+                        }
+                    }
+                    let preview=ui.demo && args.windows(2).find(|a|a[0]=="--app-page").is_some_and(|a|{
+                        let path=std::path::Path::new(&a[1]);
+                        if !path.metadata().is_ok_and(|m|m.is_file()&&m.len()<=65536){return false}
+                        let Some(page)=std::fs::read(path).ok().and_then(|b|serde_json::from_slice::<serde_json::Value>(&b).ok())else{return false};
+                        ui.state.apps.mount("plugin:preview","Preview",&page,false).is_ok()
+                    });
+                    if preview{ui.open_tab(Settings,Some(apps::FIRST),cx)}
+                    else if ui.demo && args.iter().any(|a|a=="--mcp-page"){if args.iter().any(|a|a=="--mcp-active"){ui.state.mcp.enabled=true;ui.state.mcp.write=true;}ui.open_tab(Settings,Some(8),cx)}else{ui.open_tab(ui.page, Some(ui.tab), cx);}
+                    cx.activate(true);
+                }
             });
-            if preview{ui.open_tab(Settings,Some(apps::FIRST),cx)}
-            else if ui.demo && args.iter().any(|a|a=="--mcp-page"){if args.iter().any(|a|a=="--mcp-active"){ui.state.mcp.enabled=true;ui.state.mcp.write=true;}ui.open_tab(Settings,Some(8),cx)}else{ui.open_tab(ui.page, Some(ui.tab), cx);}
-            cx.activate(true);
-        }
+        }).detach();
     });
     stop.store(true, std::sync::atomic::Ordering::Release);
     if let Some((l, thread)) = engine {

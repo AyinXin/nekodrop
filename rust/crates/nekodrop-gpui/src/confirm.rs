@@ -100,6 +100,7 @@ fn show(
         Some((_, bounds)) => Bounds::new(bounds.center() - point(sz.width / 2., sz.height / 2.), sz),
         None => Bounds::centered(None, sz, cx),
     };
+    chrome::set_owner_enabled(handle, false);
     let result = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(pos)),
@@ -138,7 +139,7 @@ fn show(
         },
     );
     cx.spawn(async move |_| {
-        if result.await.is_ok() && handle != 0 { chrome::set_owner_enabled(handle, false); }
+        if result.await.is_err() { chrome::set_owner_enabled(handle, true); }
     }).detach();
 }
 
@@ -168,6 +169,7 @@ impl Confirm {
 
 impl Render for Confirm {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let h = f32::from(w.viewport_size().height);
         let pill = L::t("dialog.ask");
         let pill_w = (text_w(w, &pill, 10.5, FontWeight::SEMIBOLD) + 14.).ceil();

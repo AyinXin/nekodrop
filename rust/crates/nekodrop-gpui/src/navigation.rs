@@ -33,6 +33,7 @@ struct RailDrag { owner: String, label: String }
 
 impl Render for RailDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         div().bg(rgb(CARD)).text_color(rgb(INK)).rounded_md().shadow_md()
             .px_3().py_1().text_sm().child(self.label.clone())
     }

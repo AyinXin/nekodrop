@@ -14,6 +14,7 @@ fn command(plugin: &str, source: &str, action: &Value, peer: Option<&str>) -> Va
 pub(super) struct BarTip(pub(super) String);
 impl Render for BarTip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         // Tooltips are painted after GPUI clears the parent text style.
         div()
             .font_family(ui_face())
@@ -238,6 +239,7 @@ impl Prompt {
 }
 impl Render for Prompt {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let v = &self.data;
         let has_input = v["input"].is_object();
         // A module's dialog is third-party by definition: the reference stamps the

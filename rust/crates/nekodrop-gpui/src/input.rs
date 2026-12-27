@@ -339,6 +339,7 @@ impl Edit {
 
 impl Render for Edit {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::LABEL_INDEX.with(|n| n.set(0));
         let focus = self.focus.clone().unwrap();
         let active = focus.is_focused(win);
         let input = cx.entity();

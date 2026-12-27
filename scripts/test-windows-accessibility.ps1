@@ -12,12 +12,13 @@ try {
         Start-Sleep -Milliseconds 500
         $proc.Refresh()
         if ($proc.HasExited) { throw "Demo exited $($proc.ExitCode)" }
-        if (!$proc.MainWindowHandle) { continue }
+        if ($proc.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         $root=[System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
         $all=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
         $access=$all | Where-Object { $_.Current.AutomationId -eq 'control-91201' } | Select-Object -First 1
         $decline=$all | Where-Object { $_.Current.AutomationId -eq 'control-6000' } | Select-Object -First 1
     } until (($Mode -eq 'settings' -and $access) -or ($Mode -ne 'settings' -and $decline) -or (Get-Date) -gt $until)
+    if (!$root) { throw "Demo window did not open" }
     if ($CaptureDir) {
         Start-Sleep -Milliseconds 500
         Add-Type -AssemblyName System.Drawing
