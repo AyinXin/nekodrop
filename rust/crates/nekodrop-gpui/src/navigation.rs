@@ -526,7 +526,7 @@ impl Ui {
         self.quick_popup = None;
         self.plugin_peer = None;
         self.thumb_drag = None;
-        w.blur();
+        w.blur(cx);
         if matches!(old, Some(WIFI | HISTORY)) {
             self.nav.wireless = None;
         }
@@ -609,7 +609,7 @@ impl Ui {
                     ));
                 }
                 cx.refresh_windows();
-            }),
+            }).aria_label(format!("{} · {}",L::t("nav.appearance"),L::t(key))),
         )
     }
     pub(super) fn workspace(
@@ -644,7 +644,7 @@ impl Ui {
             if !skin::layout().rail.is_horizontal() {
                 s.nav.resize(w, s.nav.tab.is_some(), s.demo, s.still, cx);
             }
-        }));
+        }).aria_label(L::t("set.title")).aria_expanded(!self.nav.hidden));
         let mut visible = motion::glide_to(
             w,
             cx,
@@ -814,14 +814,26 @@ impl Ui {
                     };
                     hint = Some(
                         panel(hx, hy, size, 28., 7., CARD)
-                            .child(txt(9., 14., size - 18., label, 12., INK))
+                            .child(txt(9., 14., size - 18., label.clone(), 12., INK))
                             .opacity(((t - 0.85) / 0.15).min(1.)),
                     );
                 }
                 let suppress_click = self.nav.rail_hold.as_ref().is_some_and(|h|
                     h.phase != HoldPhase::Waiting && rail_key(i, &self.state.apps).as_ref() == Some(&h.owner));
                 let button = row
-                    .id(("control", 124000 + i))
+                    .id(("navigation", i))
+                    .role(Role::Tab).aria_label(label).aria_selected(sel)
+                    .accessibility_id(format!("navigation-{i}"))
+                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, w, cx| {
+                        match e.keystroke.key.as_str() {
+                            "up" | "left" => w.focus_prev(cx),
+                            "down" | "right" => w.focus_next(cx),
+                            _ => return,
+                        }
+                        cx.stop_propagation();
+                    }))
+                    .focusable().tab_stop(true)
+                    .focus_visible(|s| s.border_2().border_color(rgb(TEAL)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |s, _, w, cx| {
                         if suppress_click { return; }
@@ -1012,14 +1024,26 @@ impl Ui {
                     let hy = rail_y + (pos(i) - 40.) + (h - 28.) / 2.;
                     hint = Some(
                         panel(hx, hy, size, 28., 7., CARD)
-                            .child(txt(9., 14., size - 18., label, 12., INK))
+                            .child(txt(9., 14., size - 18., label.clone(), 12., INK))
                             .opacity(((t - 0.85) / 0.15).min(1.)),
                     );
                 }
                 let suppress_click = self.nav.rail_hold.as_ref().is_some_and(|h|
                     h.phase != HoldPhase::Waiting && rail_key(i, &self.state.apps).as_ref() == Some(&h.owner));
                 let button = row
-                    .id(("control", 124000 + i))
+                    .id(("navigation", i))
+                    .role(Role::Tab).aria_label(label).aria_selected(sel)
+                    .accessibility_id(format!("navigation-{i}"))
+                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, w, cx| {
+                        match e.keystroke.key.as_str() {
+                            "up" | "left" => w.focus_prev(cx),
+                            "down" | "right" => w.focus_next(cx),
+                            _ => return,
+                        }
+                        cx.stop_propagation();
+                    }))
+                    .focusable().tab_stop(true)
+                    .focus_visible(|s| s.border_2().border_color(rgb(TEAL)))
                     .cursor_pointer()
                     .on_click(cx.listener(move |s, _, w, cx| {
                         if suppress_click { return; }

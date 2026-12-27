@@ -88,7 +88,7 @@ pub fn open(parent: &Ui, cx: &mut App) {
         ),
     );
     let title = nekodrop_core::l10n::L::t("send.title");
-    let _ = cx.open_window(
+    cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
@@ -109,7 +109,7 @@ pub fn open(parent: &Ui, cx: &mut App) {
             });
             cx.new(|cx| Finder::new(ui, owner, cx))
         },
-    );
+    ).detach();
 }
 
 pub fn is_open(cx: &App) -> bool {
@@ -187,6 +187,7 @@ impl Render for Finder {
         let badge = clear + 16. + 4.;
 
         let mut root = div()
+            .on_key_down(accessibility::dialog_tab)
             .size_full()
             .relative()
             .overflow_hidden()
@@ -254,7 +255,7 @@ impl Render for Finder {
                 96010,
                 cx,
                 |s, _, cx| s.ui.update(cx, |ui, _| ui.pick(None)),
-            ));
+            ).aria_label(L::t("main.addShort")));
         if staged > 0 {
             root = root
                 .child(click(
@@ -267,7 +268,7 @@ impl Render for Finder {
                     96011,
                     cx,
                     |s, _, _| s.dispatch(live::Action::Clear),
-                ))
+                ).aria_label(L::t("main.clear")))
                 .child(at(badge, middle - 7., badge_w, 14.).rounded_full().bg(rgb(TEAL)))
                 .child(strong(center(
                     badge + badge_w / 2.,

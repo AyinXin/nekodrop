@@ -35,6 +35,12 @@ pub(super) fn plugin_cli(args: &[String]) -> Result<i32, String> {
 }
 mod catalog {
     include!("../../nekodrop-desktop/src/desktop/store_shared.rs");
+    impl Catalog {
+        pub(super) fn reviewed_entry(&self, id:&str, digest:&str) -> Option<Value> {
+            let entry=self.packages.iter().find(|e| e.reviewed && e.manifest.id==id && e.sha256==digest)?;
+            Some(json!({"id":id,"sha256":digest,"version":entry.manifest.version,"source":entry.source}))
+        }
+    }
 }
 use nekodrop_core::modules::{Modules, load_enabled_modules};
 use nekodrop_core::updater;
@@ -63,6 +69,7 @@ pub struct Snapshot {
     pub apps: crate::apps::Registry,
     pub race: Value,
     pub mcp: mcp::Status,
+    pub control_page: (u64, String),
     pub bars: Vec<Value>,
     pub peer_menu: Value,
     pub tray_groups: Vec<nekodrop_win_shell::contract::ShellPluginMenuGroup>,
@@ -1088,10 +1095,19 @@ async fn run(
                      continue;
                  },
                  call=access.next()=>{
-                    if let Some(call)=call { access.answer(call,&mut s,&d,&recent,!tr.finished(),&events); }
-                    else { access.revoke(&d,&mut s.mcp);access.configure(&mut s.mcp,false,false);s.mcp.failed=true; }
-                    dirty=true;
-                    continue;
+                    if let Some(call)=call {
+                        if let Some(tool)=call.0["name"].as_str().and_then(nekodrop_mcp::controls::find) {
+                            dirty=true;
+                            if let Some(action)=access.control(tool,call,&mut s,&d,&mut tr) {
+                                Input::Command(Some(action))
+                            } else {continue;}
+                        } else {
+                            access.answer(call,&mut s,&d,&recent,!tr.finished(),&events);
+                            dirty=true;
+                            continue;
+                        }
+                    }
+                    else { access.revoke(&d,&mut s.mcp);access.configure(&mut s.mcp,false,false);s.mcp.failed=true; dirty=true; continue; }
                  }
                  cmd=rx.recv()=>Input::Command(cmd),
                  Some(msg)=race_rx.recv()=>Input::Command(Some(Action::Race(msg))),
@@ -2304,8 +2320,8 @@ fn upgrade_settings_window() {
     });
     let live = Live { tx, data };
     let l = live.clone();
-    gpui::Application::new().run(move |cx| {
-        cx.on_window_closed(|cx| {
+    gpui_platform::application().run(move |cx| {
+        cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit()
             }
@@ -2346,7 +2362,7 @@ fn upgrade_settings_window() {
                         let next=(s.bars.len(),s.tray_groups.len());
                         if counts!=next {println!("QA UI bars={} menus={}",next.0,next.1);counts=next;}
                         if s.plugin_dialog.is_some() && active.is_none(){println!("QA dialog {}",s.plugin_dialog.as_ref().unwrap()["title"]);}
-                        if cx.update(|cx|crate::plugin_views::sync_prompt(&mut active,s.plugin_dialog.as_ref(),&link,cx)).is_err(){break;}
+                        cx.update(|cx|crate::plugin_views::sync_prompt(&mut active,s.plugin_dialog.as_ref(),&link,cx));
                     }
                 }
             }).detach();

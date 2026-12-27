@@ -6,6 +6,24 @@
 
 ---
 
+## v3.8.0 (Preview / 预览版)
+
+### 中文
+
+- Windows 桌面端升级到 GPUI 0.3.0，通过 AccessKit 接入 Windows UI 自动化。侧栏、附近设备、接收请求、传输进度、历史记录和设置提供读屏信息，可用 Tab、Shift+Tab、方向键和 Enter / 空格操作。
+- 收到文件请求时，焦点先落到「拒绝」，可听到发送者和文件信息。历史操作包含对应设备和文件名。
+- AI 助手新增设备与传输、剪贴板、历史、设置、网卡、插件、账户和更新操作。涉及个人数据或操作设备时，在本机确认本次请求。账户登录继续在桌面端完成。
+- 插件页面支持 `ariaLabel`，可为按钮、开关和输入框指定读屏名称。
+
+### English
+
+- The Windows client now uses GPUI 0.3.0 and AccessKit for UI Automation. Navigate the sidebar, peers, transfers, history and settings using Tab, Shift+Tab, arrows and Enter or Space.
+- Incoming requests focus Decline first and announce sender and content. History controls include the device and item name.
+- New MCP tools cover transfers, clipboard, history, preferences, adapters, plugins, accounts and updates. Personal data and interactive actions use a local confirmation. Sign-in stays in the desktop app.
+- Plugin pages can specify spoken names with `ariaLabel`.
+
+---
+
 ## v3.7.4 (Stable / 稳定版)
 
 ### 中文

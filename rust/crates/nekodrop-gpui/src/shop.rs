@@ -482,8 +482,8 @@ impl Ui {
                 let version = text(v, "version").to_owned();
                 let label = if ancs { L::t("perm.ancs") } else { perm.clone() };
                 d = d
-                    .child(txt(31., top + 10., 440., label, 12., INK))
-                    .child(click(
+                    .child(txt(31., top + 10., 440., label.clone(), 12., INK))
+                    .child(accessibility::toggle(click(
                         pages::toggle(483., top, allow,self.still),
                         base + 2 + j,
                         cx,
@@ -498,7 +498,7 @@ impl Ui {
                                 s.perform("set_plugin_permission", payload, cx);
                             }
                         },
-                    ));
+                    ), label, allow));
             }
             y += h + 10.;
             if text(v, "category") != "protocol" && !items(&v["settings"]).is_empty() {
@@ -859,7 +859,7 @@ mod tests {
     #[test]
     #[ignore = "requires a Windows desktop text system"]
     fn shop_cards_measure_full_descriptions() {
-        gpui::Application::new().run(|cx| {
+        gpui_platform::application().run(|cx| {
             for w in [388.,431.,490.] {
                 for text in ["Taildrop".into(), "line one\nline two\nline three".into(),
                     "通过内嵌 Tailscale Taildrop 在设备间收发文件。".repeat(7),

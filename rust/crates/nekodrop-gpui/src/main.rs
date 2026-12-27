@@ -8,6 +8,7 @@ use nekodrop_core::{
 };
 use std::{f32::consts::TAU, time::Instant};
 mod about;
+mod accessibility;
 mod identity;
 mod general;
 mod forms;
@@ -63,14 +64,24 @@ fn slab(x: f32, y: f32, w: f32, h: f32, c: u32) -> Div {
         .border_1()
         .border_color(rgb(EDGE))
 }
+thread_local! {
+    static LABEL_INDEX: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 fn label(t: impl Into<SharedString>, sz: f32, c: u32) -> Div {
+    let t: SharedString = t.into();
+    let text = if t.chars().all(|c| ('\u{e000}'..='\u{f8ff}').contains(&c)) {
+        gpui::Text::new_inaccessible(t)
+    } else {
+        let index = LABEL_INDEX.with(|n| { let i=n.get(); n.set(i+1); i });
+        gpui::Text::new(("caption",index).into(), t)
+    };
     let sz = sz * parts::text_scale();
     div()
         .text_size(px(sz))
         .line_height(px(sz + 5.))
         .text_color(rgb(c))
         .whitespace_nowrap()
-        .child(t.into())
+        .child(text)
 }
 fn txt(x: f32, y: f32, w: f32, t: impl Into<SharedString>, sz: f32, c: u32) -> Div {
     at(x, y - 10., w, 20.)
@@ -126,7 +137,7 @@ fn pick_path<T: 'static>(
     folder: bool,
     apply: impl FnOnce(&mut T, &std::path::Path, &mut Context<T>) + 'static,
 ) {
-    // GPUI 0.2.2 implements HWND but panics on Windows display_handle().
+    // GPUI implements HWND but panics on Windows display_handle().
     // rfd requests both, so provide the stateless Windows display directly.
     use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle};
     struct Owner<'a>(&'a Window);
@@ -173,7 +184,10 @@ fn press<T:'static>(
     d:Div,id:usize,cx:&mut Context<T>,
     f:impl Fn(&mut T,&mut Window,&mut Context<T>)+'static,
 )->Stateful<Div>{
-    d.id(("control", id))
+    d.id(("control", id)).accessibility_id(format!("control-{id}"))
+        .role(Role::Button)
+        .focusable().tab_stop(true)
+        .focus_visible(|s| s.border_2().border_color(rgb(TEAL)))
         .cursor_pointer()
         .active(|s|s.opacity(0.82))
         .on_click(cx.listener(move |s, _, w, c| {
@@ -203,6 +217,7 @@ struct Record {
 }
 #[derive(Clone)]
 struct Ui {
+    keyboard: accessibility::Keyboard,
     edit: input::Edit,
     live: Option<live::Live>,
     state: live::Snapshot,
@@ -262,6 +277,7 @@ impl Ui {
         let store = args.iter().filter(|_| demo)
             .find_map(|v| if v == "--store" { Some("") } else { v.strip_prefix("--store=") });
         let mut ui = Self {
+            keyboard: Default::default(),
             edit: Default::default(),
             live: None,
             state: Default::default(),
@@ -482,6 +498,7 @@ impl Ui {
         }
         let mut child = self.clone();
         child.page = page;
+        child.keyboard = Default::default();
         child.nav=Default::default();
         child.scene=Default::default();
         if page==Main && !self.frozen{child.nav.hidden=placement::rail_hidden(self.demo);}
@@ -566,12 +583,17 @@ impl Ui {
                     child
                 })
             },
-        )
-        .unwrap();
+        ).detach();
     }
 }
 impl Render for Ui {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        LABEL_INDEX.with(|n| n.set(0));
+        self.keyboard_root(w, cx)
+    }
+}
+impl Ui {
+    fn body(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         #[cfg(test)]
         { self.render_count+=1; }
         if self.page == Settings {
@@ -669,7 +691,7 @@ impl Render for Ui {
                 1,
                 cx,
                 |s, w, cx| s.close_panel(w, cx),
-            )));
+            ).aria_label(L::t("send.close"))));
         let mut root=root;
         if mac {
             for (i,(color,glyph)) in [(0xff5f57,"×"),(0xfebc2e,"−"),(0x28c840,"+")].into_iter().enumerate(){
@@ -711,7 +733,7 @@ impl Render for Ui {
             content.on_key_down(cx.listener(|s, e: &KeyDownEvent, _w, cx| {
                 if s.links_ui.open() {return;}
                 if e.keystroke.modifiers.control && e.keystroke.key == "v" {
-                    s.paste();
+                    s.stage_clipboard();
                     cx.stop_propagation();
                 }
             }))
@@ -824,13 +846,13 @@ fn main() {
     if !ui.demo {
         ui.state = live::startup_appearance();
     }
-    Application::new().run(move |cx| {
+    gpui_platform::application().run(move |cx| {
         // Activate the saved palette on the UI thread before creating any
         // windows. The live snapshot will keep it in sync after startup.
         if !ui.demo {
             skin::activate(&ui.state);
         }
-        cx.on_window_closed(|cx| {
+        cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit()
             }
@@ -840,7 +862,7 @@ fn main() {
         if let Err(e) = shell::start(&ui, cx, tx, rx) {
             ui.state.error = e
         }
-        if !background || cx.windows().is_empty() {
+        if !background || ui.live.is_none() || !ui.state.error.is_empty() {
             if ui.demo && args.iter().any(|a| a=="--demo-rail") {
                 for (id, name, icon) in [("phone","通知互联","phone"),("notes","Notes","note")] {
                     let page = serde_json::json!({"schema":"nekopage/1","route":"home","icon":icon,

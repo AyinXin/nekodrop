@@ -17,12 +17,13 @@ use tokio::{
 };
 
 mod buffers;
+mod controls;
 mod query;
 mod system;
 pub(crate) fn feedback_system() -> Value {
     system::capture()
 }
-type Call = (Value, oneshot::Sender<Value>);
+pub(super) type Call = (Value, oneshot::Sender<Value>, Option<Value>);
 #[derive(Default)]
 pub(super) struct Access {
     listener: Option<(
@@ -30,6 +31,7 @@ pub(super) struct Access {
         mpsc::Receiver<Call>,
     )>,
     until: Option<Instant>,
+    generation: u64,
     undo: Option<(bool, bool)>,
     dropped: u64,
     audit: std::collections::VecDeque<Value>,
@@ -62,7 +64,7 @@ fn open() -> io::Result<NamedPipeServer> {
 async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<()> {
     loop {
         pipe.connect().await?;
-        let _ = timeout(Duration::from_secs(4), async {
+        let incoming = timeout(Duration::from_secs(4), async {
             check_peer(pipe.as_raw_handle(), true)?;
             let len = pipe.read_u32_le().await?;
             if u64::from(len) > LIMIT {
@@ -76,11 +78,29 @@ async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<
                 call["windows_evidence"] = tokio::task::spawn_blocking(system::capture)
                     .await.map_err(io::Error::other)?;
             }
-            let (reply, rx) = oneshot::channel();
-            tx.send((call, reply))
-                .await
-                .map_err(|_| io::ErrorKind::BrokenPipe)?;
-            let data = serde_json::to_vec(&rx.await.map_err(|_| io::ErrorKind::BrokenPipe)?)?;
+            let controlled = call["name"].as_str().and_then(nekodrop_mcp::controls::find).is_some();
+            Ok::<_, io::Error>((call, controlled))
+        }).await;
+        let Ok(Ok((call, controlled))) = incoming else { pipe.disconnect()?; continue; };
+        let _ = timeout(Duration::from_secs(if controlled {120} else {4}), async {
+            let mut approval = None;
+            let value = loop {
+                let (reply, rx) = oneshot::channel();
+                let initial = approval.is_none();
+                tx.send((call.clone(), reply, approval.take())).await.map_err(|_| io::ErrorKind::BrokenPipe)?;
+                let v = rx.await.map_err(|_| io::ErrorKind::BrokenPipe)?;
+                if !controlled || !initial || !v["_consent"].is_object() { break v; }
+                let ticket = v["_consent"].clone();
+                let text = ticket["prompt"].as_str().unwrap_or_default().to_owned();
+                if !tokio::task::spawn_blocking(move || controls::confirm(&text)).await.unwrap_or(false) {
+                    break json!({"error":"declined"});
+                }
+                approval = Some(ticket);
+            };
+            let mut data = serde_json::to_vec(&value)?;
+            if controlled && data.len() as u64 > LIMIT {
+                data=serde_json::to_vec(&json!({"error":"result_too_large"}))?;
+            }
             pipe.write_u32_le(data.len() as u32).await?;
             pipe.write_all(&data).await?;
             // Windows discards unread bytes at DisconnectNamedPipe.
@@ -149,6 +169,7 @@ impl Access {
         }
     }
     pub(super) fn configure(&mut self, state: &mut Status, on: bool, write: bool) {
+        self.generation = self.generation.wrapping_add(1);
         if !on {
             if let Some((t, _)) = self.listener.take() {
                 t.abort();
@@ -207,7 +228,7 @@ impl Access {
         busy: bool,
         events: &tokio::sync::broadcast::Receiver<Value>,
     ) {
-        let (req, reply) = call;
+        let (req, reply, _) = call;
         if reply.is_closed() {
             return;
         }
@@ -448,6 +469,11 @@ fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
     if !on {
         return Err("disabled");
     }
+    if let Some(tool) = nekodrop_mcp::controls::find(name) {
+        return if tool.access == nekodrop_mcp::controls::Access::Write && !write {
+            Err("read_only")
+        } else { Ok(()) };
+    }
     match name {
         "overview" | "diagnostics" | "access" | "audit" | "history_query" | "log_query" | "buffer_status"
         | "profile_export" | "theme_list" | "theme_get" | "theme_check" => Ok(()),
@@ -561,6 +587,10 @@ mod tests {
             assert!(authorize(k, true, false).is_err());
             assert!(authorize(k, true, true).is_ok());
         }
+        for tool in nekodrop_mcp::controls::TOOLS {
+            assert!(authorize(tool.name,false,true).is_err());
+            assert_eq!(authorize(tool.name,true,false).is_ok(), tool.access != nekodrop_mcp::controls::Access::Write);
+        }
         for k in ["McpEnabled", "settings_patch", "write", "enable", "shell"] {
             assert!(authorize(k, true, true).is_err());
         }
@@ -644,6 +674,11 @@ pub(super) async fn exercise(
     // Fresh installation starts read-only. Explicit disable and re-enable still work.
     assert_eq!(call("overview", json!({}))["isError"], false);
     assert_eq!(call("save_report", json!({}))["isError"], true);
+    for tool in ["preferences_get","adapter_options","plugins_list","account_status","update_status"] {
+        assert_eq!(call(tool, json!({}))["isError"],false, "{tool}");
+    }
+    assert_eq!(call("preference_set",json!({"key":"Discoverable","value":true}))["isError"],true);
+    assert_eq!(call("receive_answer",json!({"request":"absent","accept":true}))["isError"],true);
     set(false, false).await;
     assert_eq!(call("overview", json!({}))["isError"], true);
     set(true, false).await;

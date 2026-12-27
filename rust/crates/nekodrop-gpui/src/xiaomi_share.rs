@@ -128,7 +128,7 @@ pub fn open(parent: &Ui, cx: &mut App) {
         ),
     );
     let title = L::t("mx.pairTitle");
-    let _ = cx.open_window(
+    cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: None,
@@ -146,7 +146,7 @@ pub fn open(parent: &Ui, cx: &mut App) {
             let live = live.clone();
             cx.new(|cx| Pairing::new(owner, live, cx))
         },
-    );
+    ).detach();
 }
 
 /// 自绘小按钮（标签来自运行时本地化字符串）。
@@ -377,6 +377,7 @@ impl Render for Pairing {
         let status_color = if self.error { RED } else { SUB };
         let reveal = self.reveal;
         let mut root = div()
+            .on_key_down(accessibility::dialog_tab)
             .size_full()
             .bg(material::background(_window, cx))
             .font_family(ui_face())
@@ -406,7 +407,7 @@ impl Render for Pairing {
                 980,
                 cx,
                 |_, window, _| window.remove_window(),
-            ))
+            ).aria_label(L::t("send.close")))
             .child(
                 at(112., 54., 196., 196.)
                     .bg(rgb(0xffffff))
