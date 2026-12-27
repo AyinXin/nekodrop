@@ -579,6 +579,9 @@ impl Ui {
                     if let Some(i)=settings{
                         if i==navigation::WIFI{child.begin_wireless(cx)}else if i==navigation::HISTORY{child.begin_history(cx)}else{child.begin_editor(i,cx)}
                     }
+                    if page == Main {
+                        cx.observe_window_activation(win, Ui::on_panel_activation).detach();
+                    }
                     child.watch(cx);
                     child
                 })
