@@ -590,7 +590,7 @@ if ($SelfTest) {
     @('usb\vid_0bda&pid_c820&rev_0200', 'supported-rtl-usb', 'Realtek RTL8821CU (USB, experimental)'),
     @('USB\VID_0BDA&PID_C812\123456', 'supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)'),
     @('usb\vid_0bda&pid_c812&rev_0200', 'supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)'),
-    @('USB\VID_0BDA&PID_C8120\1', 'usb', 'Realtek RTL8812CU (5-digit PID, not in nekodrop''s table)'),
+    @('USB\VID_0BDA&PID_C8120\1', 'usb', 'unknown vendor  (not in nekodrop''s table)'),
     @('USB\VID_0BDA&PID_8812\00E04C000001', 'usb', 'Realtek 8812 (not in nekodrop''s table)'),
     @('PCI\VEN_1AE0&DEV_1234&SUBSYS_00001AE0\4&1', 'other', 'vendor 1AE0 1234 (not in nekodrop''s table)')
   )
