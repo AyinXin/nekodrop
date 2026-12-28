@@ -6,6 +6,22 @@
 
 ---
 
+## v3.8.1 (Preview / 预览版)
+
+### 中文
+
+- 从托盘打开首页后，点击窗口外部即可收起。设置页、键盘切换焦点和拖放文件时不会误收起（[#817](https://github.com/zheznanohana/nekodrop/pull/817)）。
+- Intel AC 9560（`8086:A370`）新增跨信道同时联网。路由器不再限于 6、44、149 信道。贡献者已在路由器信道 40、AirDrop 信道 44 下完成双向传输；AC 9260 仍为按需模式（[#815](https://github.com/zheznanohana/nekodrop/pull/815)）。
+- 根据同时联网时的 1.28 GB 双向传输和 Wi-Fi 归还实测，将 AC 9560 A370 的兼容性评级更新为 Platinum（[#809](https://github.com/zheznanohana/nekodrop/pull/809)）。
+
+### English
+
+- Click outside the home panel opened from the tray to dismiss it. Settings, keyboard focus changes and file drags do not trigger dismissal ([#817](https://github.com/zheznanohana/nekodrop/pull/817)).
+- Intel AC 9560 (`8086:A370`) can now stay on Wi-Fi while AirDrop uses another channel. The router is no longer restricted to channels 6, 44 or 149. A contributor verified both directions with Wi-Fi on 40 and AirDrop on 44. AC 9260 remains on demand ([#815](https://github.com/zheznanohana/nekodrop/pull/815)).
+- Updated the AC 9560 A370 rating to Platinum based on a 1.28 GB transfer in both directions with concurrent Wi-Fi and a successful hand-back to Windows ([#809](https://github.com/zheznanohana/nekodrop/pull/809)).
+
+---
+
 ## v3.8.0 (Preview / 预览版)
 
 ### 中文
