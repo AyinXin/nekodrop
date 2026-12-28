@@ -24,7 +24,7 @@ mod system;
 pub(crate) fn feedback_system() -> Value {
     system::capture()
 }
-pub(super) type Call = (Value, oneshot::Sender<Value>, Option<Value>);
+pub(super) type Call = (Value, oneshot::Sender<Value>);
 #[derive(Default)]
 pub(super) struct Access {
     listener: Option<(
@@ -85,32 +85,16 @@ async fn serve(mut pipe: NamedPipeServer, tx: mpsc::Sender<Call>) -> io::Result<
         }).await;
         let Ok(Ok((call, controlled))) = incoming else { pipe.disconnect()?; continue; };
         let _ = timeout(Duration::from_secs(if controlled {120} else {4}), async {
-            let mut approval = None;
-            let value = loop {
-                let (reply, rx) = oneshot::channel();
-                let initial = approval.is_none();
-                tx.send((call.clone(), reply, approval.take())).await.map_err(|_| io::ErrorKind::BrokenPipe)?;
-                let v = rx.await.map_err(|_| io::ErrorKind::BrokenPipe)?;
-                if !controlled || !initial || !v["_consent"].is_object() { break v; }
-                let ticket = v["_consent"].clone();
-                let text = ticket["prompt"].as_str().unwrap_or_default().to_owned();
-                // A client sends exactly one request, then waits for our reply.
-                // Dropping the receiver (disconnect, timeout, or service stop)
-                // also dismisses the native dialog on its next timer tick.
-                let (answer, decision) = oneshot::channel();
-                tokio::task::spawn_blocking(move || {
-                    let approved = controls::confirm(&text, &answer);
-                    let _ = answer.send(approved);
-                });
-                let accepted = tokio::select! {
-                    biased;
-                    _ = pipe.read_u8() => return Err(io::ErrorKind::BrokenPipe.into()),
-                    result = decision => result.unwrap_or(false),
-                };
-                if !accepted {
-                    break json!({"error":"declined"});
-                }
-                approval = Some(ticket);
+            // The desktop evaluates the current switches once per request.
+            // If the client leaves, drop the receiver so queued work is cancelled.
+            let (reply, rx) = oneshot::channel();
+            let value = tokio::select! {
+                biased;
+                _ = pipe.read_u8() => return Err(io::ErrorKind::BrokenPipe.into()),
+                result = async {
+                    tx.send((call, reply)).await.map_err(|_| io::ErrorKind::BrokenPipe)?;
+                    rx.await.map_err(|_| io::ErrorKind::BrokenPipe)
+                } => result?,
             };
             let mut data = serde_json::to_vec(&value)?;
             if controlled && data.len() as u64 > LIMIT {
@@ -245,7 +229,7 @@ impl Access {
         busy: bool,
         events: &tokio::sync::broadcast::Receiver<Value>,
     ) {
-        let (req, reply, _) = call;
+        let (req, reply) = call;
         if reply.is_closed() {
             return;
         }
@@ -487,7 +471,9 @@ fn authorize(name: &str, on: bool, write: bool) -> Result<(), &'static str> {
         return Err("disabled");
     }
     if let Some(tool) = nekodrop_mcp::controls::find(name) {
-        return if tool.access == nekodrop_mcp::controls::Access::Write && !write {
+        // A fresh installation only exposes non-personal data. The existing
+        // write grant also covers personal data, never a per-call dialog.
+        return if tool.access != nekodrop_mcp::controls::Access::Public && !write {
             Err("read_only")
         } else { Ok(()) };
     }
@@ -588,6 +574,19 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.path().join("report.md")).unwrap(),"报告");
     }
     #[test]
+    fn expired_write_grant_keeps_only_public_reads() {
+        let mut access = Access::default();
+        let mut status = Status { enabled: true, write: true, tune: true, ..Default::default() };
+        access.until = Some(Instant::now());
+        assert!(access.expire(&mut status));
+        assert!(status.enabled && !status.write && !status.tune);
+        assert!(authorize("overview", status.enabled, status.write).is_ok());
+        for name in ["devices_list", "clipboard_text", "stage_clear", "adapter_set"] {
+            assert!(authorize(name, status.enabled, status.write).is_err());
+        }
+    }
+
+    #[test]
     fn closed_and_readonly_are_enforced() {
         assert!(authorize("overview", false, true).is_err());
         assert!(authorize("overview", true, false).is_ok());
@@ -606,7 +605,8 @@ mod tests {
         }
         for tool in nekodrop_mcp::controls::TOOLS {
             assert!(authorize(tool.name,false,true).is_err());
-            assert_eq!(authorize(tool.name,true,false).is_ok(), tool.access != nekodrop_mcp::controls::Access::Write);
+            assert_eq!(authorize(tool.name,true,false).is_ok(), tool.access == nekodrop_mcp::controls::Access::Public);
+            assert!(authorize(tool.name, true, true).is_ok());
         }
         for k in ["McpEnabled", "settings_patch", "write", "enable", "shell"] {
             assert!(authorize(k, true, true).is_err());
@@ -715,7 +715,15 @@ pub(super) async fn exercise(
         call("wiki_search", json!({"query":"iPhone"}))["isError"],
         false
     );
+    assert_eq!(call("devices_list", json!({}))["isError"], true);
     set(true, true).await;
+    for tool in ["devices_list", "staged_list", "devices_list"] {
+        let result = call(tool, json!({}));
+        assert_eq!(result["isError"], false, "{tool}: {result}");
+        assert!(!result.to_string().contains("_consent"));
+    }
+    assert_eq!(call("stage_clear", json!({}))["isError"], false);
+    assert_eq!(call("adapter_set",json!({"key":"channel","value":44}))["isError"],true);
     assert_eq!(
         call("set_speed_display", json!({"enabled":!old}))["isError"],
         false
@@ -794,6 +802,8 @@ pub(super) async fn exercise(
         parse(call("buffer_status", params.clone()))["current"]["fileRead"],
         87
     );
+    assert_eq!(call("devices_list", json!({}))["isError"], true);
+    assert_eq!(call("stage_clear", json!({}))["isError"], true);
     assert_eq!(call("buffer_trial", patch)["isError"], true);
     assert_eq!(call("test_begin", json!({"mode":"peer"}))["isError"], false);
     set(true, false).await;

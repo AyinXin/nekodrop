@@ -366,7 +366,7 @@ pub static STRINGS: &[(&str, &str, &str)] = &[
     ("mcp.enable", "启用 MCP 服务", "Enable MCP"),
     ("mcp.enable.hint", "允许本机 AI 客户端读取运行状态。", "Let local AI clients read status."),
     ("mcp.write", "允许写入", "Allow changes"),
-    ("mcp.write.hint", "允许 AI 在选定的时段内修改设置。", "Allow changes for the selected duration."),
+    ("mcp.write.hint", "授权期间可读取个人数据、发送文件和修改设置，不再逐次确认。", "Read personal data and make changes without prompts."),
     ("mcp.setup", "连接客户端", "Connect a client"),
     ("mcp.prompt", "配置提示词", "Setup prompt"),
     ("mcp.prompt.hint", "复制后发给 AI，让它帮你完成配置。", "Paste this into your AI client to set up the connection."),

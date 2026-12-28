@@ -56,7 +56,7 @@ pub static TOOLS: &[Tool] = &[
     ),
     tool!("clipboard_copy",Write,"复制文本到剪贴板","Replace clipboard text.","text":"text"),
     tool!("receive_answer",Write,"处理接收请求","Accept or decline a single pending request; never changes trust.","request":"id","accept":"boolean"),
-    tool!("transfer_cancel",Write,"取消传输","Cancel the current outgoing transfer after local confirmation. Refresh devices_list to check its status.","device":"id"),
+    tool!("transfer_cancel",Write,"取消传输","Cancel the current outgoing transfer. Refresh devices_list to check its status.","device":"id"),
     tool!("device_favorite",Write,"更改默认设备","Set whether a nearby peer is a default recipient.","device":"id","enabled":"boolean"),
     tool!("history_list",Private,"读取传输记录的名称和路径","Search recent records including local paths. Empty query lists recent records.","query":"query"),
     tool!("history_item",Write,"操作传输记录","Open a web link, locate the file, copy the payload or delete only the record.","id":"id","operation":"history"),
@@ -185,7 +185,7 @@ impl Tool {
         let suffix = if self.access == Public {
             ""
         } else {
-            " Requires one local confirmation."
+            " Requires Allow changes in nekodrop."
         };
         json!({"name":self.name,"description":format!("{}{}",self.description,suffix),
             "annotations":{"readOnlyHint":self.access!=Write},
@@ -250,6 +250,7 @@ mod tests {
         let mut names = std::collections::HashSet::new();
         for tool in TOOLS {
             assert!(names.insert(tool.name));
+            assert!(!tool.schema()["description"].as_str().unwrap().contains("confirmation"));
             assert!(!tool.valid(&json!({"unknown":true})));
             assert_eq!(
                 tool.schema()["annotations"]["readOnlyHint"],

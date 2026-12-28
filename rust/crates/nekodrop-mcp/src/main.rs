@@ -99,7 +99,6 @@ fn host(name: &str, args: &Value) -> Result<Value, &'static str> {
             Some("report_save_failed") => "Could not save. Use prepare_feedback with kind=group for the full report in chat.",
             Some("result_too_large") => "Result exceeds the local response limit. Narrow the selection.",
             Some("action_failed") => "The desktop operation failed. Check its local status before retrying.",
-            Some("declined") => "The local confirmation was declined. Stop here.",
             Some("stale_target") => "Selection changed or unavailable. Refresh the list before retrying.",
             Some("bad_argument") => "Invalid selection or value. Read the matching list tool first.",
             Some("read_only") => "Read only. Enable changes in nekodrop.",

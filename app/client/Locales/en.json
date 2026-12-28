@@ -337,7 +337,7 @@
   "mcp.enable": "Enable MCP",
   "mcp.enable.hint": "Let local AI clients read status.",
   "mcp.write": "Allow changes",
-  "mcp.write.hint": "Allow changes for the selected duration.",
+  "mcp.write.hint": "Read personal data and make changes without prompts.",
   "mcp.setup": "Connect a client",
   "mcp.prompt": "Setup prompt",
   "mcp.prompt.hint": "Paste this into your AI client to set up the connection.",

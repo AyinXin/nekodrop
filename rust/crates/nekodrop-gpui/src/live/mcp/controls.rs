@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-//! Only the desktop resolves opaque IDs. The approval travels inside the pipe
-//! server, never in client JSON; rebuild it against current state before use.
+//! The desktop resolves opaque IDs and rechecks targets after asynchronous I/O.
 use super::{Access, Call, Desktop, Snapshot, authorize, now, radio};
 use crate::live::Action;
 use nekodrop_core::{history::TransferHistory, settings::Settings};
@@ -13,69 +12,6 @@ const BAD: &str = "bad_argument";
 const STALE: &str = "stale_target";
 type Result<T> = std::result::Result<T, &'static str>;
 
-type Decision = tokio::sync::oneshot::Sender<bool>;
-
-pub(super) fn confirm(prompt: &str, decision: &Decision) -> bool {
-    use windows_sys::Win32::Foundation::HWND;
-    use windows_sys::Win32::UI::{Controls::*, WindowsAndMessaging::*};
-    unsafe extern "system" fn tick(hwnd: HWND, msg: i32, _: usize, _: isize, ptr: isize) -> i32 {
-        // TaskDialogIndirect is synchronous; the sender outlives its callbacks.
-        if msg == TDN_TIMER && unsafe { &*(ptr as *const Decision) }.is_closed() {
-            unsafe {
-                PostMessageW(hwnd, TDM_CLICK_BUTTON as u32, IDNO as usize, 0);
-            }
-        }
-        0
-    }
-    if decision.is_closed() {
-        return false;
-    }
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
-    let title = wide("nekodrop · MCP");
-    let full = wide(prompt);
-    let preview = if prompt.chars().count() > 620 {
-        let head: String = prompt.chars().take(420).collect();
-        let tail: String = prompt
-            .chars()
-            .rev()
-            .take(125)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        Some(wide(&format!(
-            "{head}…{tail}\n\n已折叠部分参数，展开查看全部 / Expand for full details"
-        )))
-    } else {
-        None
-    };
-    let mut button = IDNO;
-    // Common Controls v6 is selected by the GPUI application manifest.
-    unsafe {
-        let mut cfg: TASKDIALOGCONFIG = std::mem::zeroed();
-        cfg.cbSize = std::mem::size_of_val(&cfg) as u32;
-        cfg.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_CALLBACK_TIMER;
-        cfg.dwCommonButtons = TDCBF_YES_BUTTON | TDCBF_NO_BUTTON;
-        cfg.nDefaultButton = IDNO;
-        cfg.pszWindowTitle = title.as_ptr();
-        cfg.pszContent = full.as_ptr();
-        if let Some(short) = &preview {
-            cfg.pszContent = short.as_ptr();
-            cfg.pszExpandedInformation = full.as_ptr();
-        }
-        cfg.pfCallback = Some(tick);
-        cfg.lpCallbackData = decision as *const Decision as isize;
-        TaskDialogIndirect(
-            &cfg,
-            &mut button,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        ) == 0
-            && button == IDYES
-            && !decision.is_closed()
-    }
-}
-
 fn selected(v: &Value, keys: &[&str]) -> Value {
     let mut out = json!({});
     for &k in keys {
@@ -86,102 +22,18 @@ fn selected(v: &Value, keys: &[&str]) -> Value {
     out
 }
 
-fn ticket(tool: &Tool, a: &Value, s: &Snapshot, generation: u64) -> Result<Value> {
+fn io_target(tool: &Tool, a: &Value, s: &Snapshot) -> Result<Value> {
     let mut target = json!({});
     if a["device"].is_string() {
-        let p = s
-            .devices
-            .iter()
-            .find(|p| p["id"] == a["device"])
-            .ok_or(STALE)?;
-        target = selected(p, &["name", "protocol", "generation"]);
-    } else if a["request"].is_string() {
-        let p = s
-            .devices
-            .iter()
-            .find(|p| p["ask"]["id"] == a["request"] && p["ask"]["receiving"] != true)
-            .ok_or(STALE)?;
-        target = json!({"sender":p["name"],"protocol":p["protocol"],"items":p["ask"]["wants"]});
-    } else if tool.name == "adapter_set" {
-        target = selected(&s.wifi, &["hardwareId", "card", "mode"]);
-    }
-    if tool.name == "group_create" {
-        target["peers"] = json!(
-            a["devices"]
-                .as_array()
-                .ok_or(BAD)?
-                .iter()
-                .map(|id| {
-                    s.devices
-                        .iter()
-                        .find(|p| p["id"] == *id)
-                        .map(|p| selected(p, &["name", "protocol", "generation"]))
-                })
-                .collect::<Vec<_>>()
-        );
+        let peer = s.devices.iter().find(|p| p["id"] == a["device"]).ok_or(STALE)?;
+        target = selected(peer, &["name", "protocol", "generation"]);
         target["revision"] = json!(s.links.revision);
-    }
-    if tool.name == "group_remove" {
-        target["name"] = json!(
-            s.links
-                .groups
-                .iter()
-                .find(|g| a["id"] == g.id)
-                .ok_or(STALE)?
-                .name
-        );
-        target["revision"] = json!(s.links.revision);
-    }
-    if tool.name == "race_action" {
-        target = selected(&s.race, &["protocol", "dir"]);
-        if a["operation"] == "generate" {
-            target["folder"] = s.race["file"]["folder"].clone();
-        }
     }
     if matches!(tool.name, "history_item" | "transfer_retry") {
         let r = s.history.iter().find(|r| a["id"] == r.id).ok_or(STALE)?;
         target["record"] = json!({"name":r.name,"paths":r.paths,"url":r.url});
     }
-    let operation = match (tool.name, a["accept"].as_bool()) {
-        ("receive_answer", Some(true)) => "接受对方发送的文件 / Accept transfer",
-        ("receive_answer", Some(false)) => "拒绝对方发送的文件 / Decline transfer",
-        _ => tool.label,
-    };
-    let mut prompt = format!(
-        "允许 AI 助手执行这一次操作吗？ / Allow this action once?\n\n{operation}\n{}",
-        tool.description
-    );
-    // Device and file names are untrusted. Render values as quoted data, not extra lines.
-    for (k, v) in target
-        .as_object()
-        .into_iter()
-        .flatten()
-        .chain(a.as_object().into_iter().flatten())
-    {
-        let label = match k.as_str() {
-            "name" | "sender" => "设备 / Device",
-            "items" => "内容 / Items",
-            "protocol" => "协议 / Protocol",
-            "paths" => "文件 / Files",
-            "operation" => "操作 / Operation",
-            "key" => "设置 / Setting",
-            "value" => "值 / Value",
-            "text" => "文本 / Text",
-            "generation" | "revision" | "accept" => continue,
-            _ => k.as_str(),
-        };
-        if !v.is_null() {
-            prompt.push_str(&format!("\n{label}: {v}"));
-        }
-    }
-    if prompt.encode_utf16().count() > 30_000
-        || prompt
-            .chars()
-            .any(|c| matches!(c,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
-    {
-        return Err(BAD);
-    }
-    Ok(json!({"prompt":prompt,"generation":generation,"target":target,"args":a,"name":tool.name}))
+    Ok(target)
 }
 
 // Only the actor authorizes a request and dispatches a transfer. File checks,
@@ -199,6 +51,7 @@ pub(in crate::live) struct Pending {
     generation: u64,
     tool: &'static Tool,
     call: Call,
+    target: Value,
     result: Result<Plan>,
     text: Draft,
 }
@@ -259,7 +112,8 @@ impl Access {
         let Pending {
             generation,
             tool,
-            call: (req, reply, approval),
+            call: (req, reply),
+            target,
             result,
             mut text,
         } = pending;
@@ -283,7 +137,7 @@ impl Access {
         let response = match result {
             Ok(Run(action)) => {
                 // Reject replaced devices or changed history after a slow disk read.
-                if ticket(tool, &req["arguments"], s, generation).is_ok_and(|t| Some(t) == approval)
+                if io_target(tool, &req["arguments"], s).is_ok_and(|t| t == target)
                 {
                     return reply
                         .send(json!({"status":"requested","verified":false}))
@@ -312,7 +166,7 @@ impl Access {
         tr: &mut crate::live::transfers::Transfers,
         io: &mut tokio::task::JoinSet<Pending>,
     ) -> Option<Action> {
-        let (req, reply, approval) = call;
+        let (req, reply) = call;
         if reply.is_closed() {
             return None;
         }
@@ -330,28 +184,11 @@ impl Access {
             {
                 return Err("trial_permission");
             }
-            if tool.access != Scope::Public {
-                let mut challenge = ticket(tool, args, s, self.generation)?;
-                if tool.name == "transfer_cancel" {
-                    let id = tr
-                        .outgoing_id(args["device"].as_str().ok_or(BAD)?)
-                        .ok_or(STALE)?;
-                    challenge["transfer"] = json!(id);
-                }
-                match approval.as_ref() {
-                    None => return Ok(Read(json!({"_consent":challenge}))),
-                    Some(previous) if previous != &challenge => return Err(STALE),
-                    _ => {}
-                }
-                if tool.name == "transfer_cancel" {
-                    tr.cancel_confirmed(
-                        d,
-                        args["device"].as_str().ok_or(BAD)?,
-                        challenge["transfer"].as_str().ok_or(STALE)?,
-                    )
-                    .map_err(|_| STALE)?;
-                    return Ok(Read(json!({"status":"requested","verified":false})));
-                }
+            if tool.name == "transfer_cancel" {
+                let device = args["device"].as_str().ok_or(BAD)?;
+                let id = tr.outgoing_id(device).ok_or(STALE)?.to_owned();
+                tr.cancel_confirmed(d, device, &id).map_err(|_| STALE)?;
+                return Ok(Read(json!({"status":"requested","verified":false})));
             }
             let result = plan(tool.name, args, s, d, !tr.finished())?;
             if matches!(&result, LocalIo) && !io.is_empty() {
@@ -359,21 +196,19 @@ impl Access {
             }
             Ok(result)
         })();
-        if !matches!(&result,Ok(Read(v)) if v["_consent"].is_object()) {
-            s.mcp.calls += 1;
-            if self.audit.len() == 32 {
-                self.audit.pop_front();
-            }
-            let outcome = if result.is_err() {
-                "rejected"
-            } else {
-                "requested"
-            };
-            self.audit
-                .push_back(json!({"unix_ms":now(),"operation":tool.name,"outcome":outcome}));
-            if result.is_ok() && tool.access == Scope::Write {
-                s.mcp.changes += 1;
-            }
+        s.mcp.calls += 1;
+        if self.audit.len() == 32 {
+            self.audit.pop_front();
+        }
+        let outcome = if result.is_err() {
+            "rejected"
+        } else {
+            "requested"
+        };
+        self.audit
+            .push_back(json!({"unix_ms":now(),"operation":tool.name,"outcome":outcome}));
+        if result.is_ok() && tool.access == Scope::Write {
+            s.mcp.changes += 1;
         }
         match result {
             Err(code) => {
@@ -383,6 +218,13 @@ impl Access {
                 let _ = reply.send(json!({"status":"completed"}));
             }
             Ok(LocalIo) => {
+                let target = match io_target(tool, args, s) {
+                    Ok(target) => target,
+                    Err(code) => {
+                        let _ = reply.send(json!({"error":code}));
+                        return None;
+                    }
+                };
                 let (permit, cancel) = tokio::sync::oneshot::channel();
                 self.active_io = Some(cancel);
                 let until = self.until;
@@ -410,7 +252,8 @@ impl Access {
                         text,
                         generation,
                         tool,
-                        call: (req, reply, approval),
+                        call: (req, reply),
+                        target,
                         result,
                     }
                 });
@@ -1033,49 +876,16 @@ mod tests {
         assert!(preference("ShowTransferSpeed", None).is_ok());
     }
     #[test]
-    fn stale_approval_does_not_target_a_replacement_peer() {
+    fn slow_io_does_not_target_a_replacement_peer() {
         let mut s = Snapshot::default();
         s.devices.push(json!({"id":"a","generation":"before"}));
         let tool = nekodrop_mcp::controls::find("send_text").unwrap();
         let a = json!({"device":"a","text":"hello"});
-        let original = ticket(tool, &a, &s, 1).unwrap();
-        assert_ne!(original, ticket(tool, &a, &s, 2).unwrap());
+        let original = io_target(tool, &a, &s).unwrap();
         s.devices[0]["generation"] = json!("after");
-        assert_ne!(original, ticket(tool, &a, &s, 1).unwrap());
+        assert_ne!(original, io_target(tool, &a, &s).unwrap());
         s.devices.clear();
-        assert!(ticket(tool, &a, &s, 1).is_err());
-    }
-    #[test]
-    fn local_approval_is_bound_to_the_exact_decision() {
-        let mut s = Snapshot::default();
-        s.devices
-            .push(json!({"name":"device","ask":{"id":"offer","wants":"file"}}));
-        let tool = nekodrop_mcp::controls::find("receive_answer").unwrap();
-        let a = json!({"request":"offer","accept":true});
-        let accept = ticket(tool, &a, &s, 1).unwrap();
-        let decline = ticket(tool, &json!({"request":"offer","accept":false}), &s, 1).unwrap();
-        assert_ne!(accept["prompt"], decline["prompt"]);
-        s.devices[0]["ask"]["receiving"] = json!(true);
-        assert!(ticket(tool, &a, &s, 1).is_err());
-    }
-    #[test]
-    fn consent_retains_long_arguments_and_dismisses_abandoned_requests() {
-        let mut s = Snapshot::default();
-        s.devices.push(json!({"id":"a","name":"Phone"}));
-        for (name, a) in [
-            ("send_text", json!({"device":"a","text":"x".repeat(4096)})),
-            ("stage_files", json!({"paths":vec!["x".repeat(512);16]})),
-        ] {
-            let tool = nekodrop_mcp::controls::find(name).unwrap();
-            assert!(tool.valid(&a));
-            let challenge = ticket(tool, &a, &s, 1).unwrap();
-            assert_eq!(challenge["args"], a);
-            let prompt = challenge["prompt"].as_str().unwrap();
-            assert!(prompt.len() > 2200);
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            drop(rx);
-            assert!(!confirm(prompt, &tx));
-        }
+        assert!(io_target(tool, &a, &s).is_err());
     }
     #[test]
     fn file_preparation_checks_the_original_grant_before_staging() {
@@ -1088,11 +898,12 @@ mod tests {
         let mut access = Access::default();
         for generation in [0, 1] {
             let (reply, mut rx) = tokio::sync::oneshot::channel();
-            let approved = ticket(tool, &a, &s, 0).unwrap();
+            let target = io_target(tool, &a, &s).unwrap();
             let pending = Pending {
                 tool,
                 generation: 0,
-                call: (json!({"arguments":a}), reply, Some(approved)),
+                call: (json!({"arguments":a}), reply),
+                target,
                 text: Draft::default(),
                 result: local_io(tool.name, &a, &s, &|| Ok(()), &mut Draft::default()),
             };

@@ -6,6 +6,22 @@
 
 ---
 
+## v3.8.2 (Preview / 预览版)
+
+### 中文
+
+- 修复已打开「允许写入」后，MCP 每次查询设备、收发文件或修改设置仍弹出确认框的问题。授权有效期内直接执行，关闭或到期后自动恢复只读。网卡和缓冲区调优仍由「允许性能调优」单独控制。
+- 只读模式可查询设备数量；设备名称、剪贴板内容和历史文件路径需打开「允许写入」才能读取。
+- 补齐俄语使用说明（[#819](https://github.com/zheznanohana/nekodrop/pull/819)），修复 Gitee 镜像同步（[#820](https://github.com/zheznanohana/nekodrop/pull/820)）。
+
+### English
+
+- MCP no longer prompts on every device query, transfer or settings change while **Allow changes** is active. Revoking the grant or letting it expire restores read-only access. Radio and buffer tuning still require **Allow performance tuning**.
+- Read-only mode reports the device count. Device names, clipboard contents and history paths require **Allow changes**.
+- Updated the Russian README ([#819](https://github.com/zheznanohana/nekodrop/pull/819)) and fixed Gitee mirror sync ([#820](https://github.com/zheznanohana/nekodrop/pull/820)).
+
+---
+
 ## v3.8.1 (Preview / 预览版)
 
 ### 中文

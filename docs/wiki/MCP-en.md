@@ -28,7 +28,7 @@ Ask your assistant to list nearby phones and protocols, send the clipboard to a 
 - `store_list` and `plugins_list` show the catalog and installed plugins. Read the mounted page revision with `plugin_page` before using `plugin_control`. Refresh it after a page change.
 - `account_login` starts local sign-in. Enter passwords and codes only in the local UI. Check releases with `update_status`.
 
-Review the local prompt for each personal-data request or device operation. Writes also require Allow changes. A `requested` result is not a receipt: check device progress and history after sending.
+From 3.8.2, MCP uses the switches without prompting on every call. In read-only mode, `overview` reports the device count. During an active **Allow changes** grant, local AI clients can read device names, clipboard text and history paths, transfer files and change settings. Revoking the grant or letting it expire restores read-only access. A `requested` result is not a receipt: check device progress and history after sending.
 
 ## Access
 
