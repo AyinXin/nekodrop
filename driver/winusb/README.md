@@ -8,7 +8,7 @@ generic USB ID only:
 |---|---|---|
 | TP-Link RTL8832CU (C8852C die) | `2357:0150` | `USB\VID_2357&PID_0150` |
 | Realtek RTL8821CU (Jaguar2 C8821C, composite device) | `0BDA:C820` | `USB\VID_0BDA&PID_C820&MI_02` |
-| Realtek RTL8811CU (Jaguar2 C8821C, single-function Wi-Fi) | `0BDA:C811` | `USB\VID_0BDA&PID_C811` |
+| Realtek RTL8851BU (experimental AX combo) | `0BDA:B851` | `USB\VID_0BDA&PID_B851&MI_02` |
 | Realtek RTL8812CU (Jaguar3 rtl8822c, single-function Wi-Fi) | `0BDA:C812` | `USB\VID_0BDA&PID_C812` |
 
 The package ships no binary of its own. The INF pulls the function driver,

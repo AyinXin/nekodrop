@@ -56,7 +56,7 @@ $WifiChips = @{
   '8086:24F3' = @('intel-old', 'Intel Wireless-AC 8260')
   '8086:24F4' = @('intel-old', 'Intel Wireless-AC 8260')
   '8086:24FD' = @('intel-old', 'Intel Wireless-AC 8265')
-  '8086:2526' = @('intel-old', 'Intel Wireless-AC 9260')
+  '8086:2526' = @('supported-iwm', 'Intel Wireless-AC 9260 (9000, experimental)')
   '8086:9DF0' = @('intel-old', 'Intel Wireless-AC 9560 (8th/9th gen Core)')
   '8086:A370' = @('supported-iwm', 'Intel Wireless-AC 9560 (9000, experimental)')
   # Intel Wi-Fi 7 (Linux iwlwifi's Bz/Gl/Sc device IDs): BE200 and the
@@ -124,19 +124,21 @@ $WifiChips = @{
   '0BDA:C811' = @('supported-rtl-usb', 'Realtek RTL8811CU (USB, experimental)')
   # Realtek RTL8812CU (USB 0BDA:C812, single Wi-Fi interface, Jaguar3 rtl8822c).
   '0BDA:C812' = @('supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)')
+  # Realtek RTL8851BU (USB 0BDA:B851, MI_02 WLAN, native AX 1SS Kestrel path).
+  '0BDA:B851' = @('supported-rtl-usb', 'Realtek RTL8851BU (USB, experimental)')
 }
 # kind -> what the report says, and a hint for the reader (may be empty).
 $WifiKinds = @{
   'supported'     = @('supported by nekodrop', '')
-  'supported-iwm' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in Intel 9000-series iwm backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Please post a diagnostic report in an issue whether it works or not.')
+  'supported-iwm' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in Intel 9000-series iwm backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. The AC 9560 can also join Wi-Fi beside AirDrop when the router is on channel 44, 149 or 6. Please post a diagnostic report in an issue whether it works or not.')
   'lan-share-only' = @('not supported for AirDrop; LAN-share-only mode is available', 'Keep the Windows Wi-Fi driver. Xiaomi HyperOS Share uses the normal LAN; nekodrop must not take over this card.')
   'supported-mtk' = @('supported by nekodrop (5 GHz Wi-Fi beside AirDrop, or on-demand; built-in MediaTek backend)', 'Joins 5 GHz Wi-Fi beside AirDrop, or runs on demand while Windows keeps Wi-Fi.')
   'supported-mt7925' = @('supported by nekodrop (5 GHz Wi-Fi beside AirDrop, or on-demand; built-in MediaTek MT7925 backend)', 'Joins 5 GHz Wi-Fi beside AirDrop, or runs on demand while Windows keeps Wi-Fi.')
   'supported-mt7927' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in MediaTek MT7927 backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Please post a diagnostic report in an issue whether it works or not.')
   'supported-rtl' = @('supported by nekodrop (on-demand AirDrop, built-in Realtek devourer backend: RTL8821CE/RTL8822CE/RTL8852BE/RTL8852CE)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers.')
   'supported-rtw89' = @('supported by nekodrop (on-demand AirDrop, built-in RTL8922AE backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers.')
-  'supported-qca' = @('supported by nekodrop (on-demand AirDrop, built-in Qualcomm WCN7850 backend; verified board E0F7105B)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Uses exact BDF bus=pci,vendor=17cb,device=1107,subsystem-vendor=105b,subsystem-device=e0f7,qmi-chip-id=2,qmi-board-id=255.')
-  'qcom-unverified' = @('not supported: unverified Qualcomm WCN7850 OEM board (keeping qcwlan)', 'Automatic takeover is currently restricted to verified subsystem E0F7105B. Keep Qualcomm qcwlan in place on other OEM boards until an exact BDF and hand-back are verified.')
+  'supported-qca' = @('supported by nekodrop (on-demand AirDrop, built-in Qualcomm WCN7850 backend; boards E0F7105B and 80001EAC)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Uses the exact BDF of the board (subsystem 105b:e0f7, or 1eac:8000, experimental; qmi-chip-id=2,qmi-board-id=255), never a generic one.')
+  'qcom-unverified' = @('not supported: unverified Qualcomm WCN7850 OEM board (keeping qcwlan)', 'Automatic takeover is currently restricted to subsystems E0F7105B and 80001EAC. Keep Qualcomm qcwlan in place on other OEM boards until an exact BDF and hand-back are verified.')
   'supported-rtl-usb' = @('supported by nekodrop (on-demand AirDrop, USB WinUSB backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the adapter only during AirDrop transfers.')
   'intel-fw'      = @('not supported: its firmware is not shipped upstream', 'nekodrop runs the Intel cards whose firmware ForbiddenItlwm ships (API 68); this one has none there.')
   'intel-old'     = @('not supported: an older Intel generation that needs a separate radio driver', 'Adding its ID is not enough, so nekodrop has no plan for it. An Intel AX200 or AX210 works if the laptop accepts another card.')
@@ -176,7 +178,7 @@ function Classify-WifiCard([string]$InstanceId, [string]$FriendlyName = '') {
     # and any other interface must not be classified as the Wi-Fi card.
     $usbFunction = ''
     if ($id -match '&MI_([0-9A-F]{2})(?=&|\\|$)') { $usbFunction = $Matches[1] }
-    $wifiFunction = -not ($key -eq '0BDA:C820' -and $usbFunction -and $usbFunction -ne '02')
+    $wifiFunction = -not ($key -in '0BDA:C820','0BDA:B851' -and $usbFunction -and $usbFunction -ne '02')
     if ($vendor -and $WifiChips.ContainsKey($key) -and $WifiChips[$key][0] -like 'supported*' -and $wifiFunction) {
       $kind = $WifiChips[$key][0]; $chip = $WifiChips[$key][1]
     } else { $kind = 'usb' }
@@ -196,6 +198,7 @@ function Classify-WifiCard([string]$InstanceId, [string]$FriendlyName = '') {
     elseif ($id -match '^PCI\\VEN_8086&DEV_E440&SUBSYS_00948086(?=&|\\|$)') { $kind = 'supported'; $chip = 'Intel AX211 (Panther Lake GF)' }
     elseif ($vendor -eq '17CB' -and $device -eq '1107') {
       if ($id -match '^PCI\\VEN_17CB&DEV_1107&SUBSYS_E0F7105B(?=&|\\|$)') { $kind = 'supported-qca'; $chip = 'Qualcomm WCN7850 (FastConnect 7800, E0F7105B)' }
+      elseif ($id -match '^PCI\\VEN_17CB&DEV_1107&SUBSYS_80001EAC(?=&|\\|$)') { $kind = 'supported-qca'; $chip = 'Qualcomm WCN7850 (FastConnect 7800, 80001EAC, experimental)' }
       else { $kind = 'qcom-unverified'; $chip = 'Qualcomm WCN7850 (unverified OEM board)' }
     }
     elseif (Test-UnportedBe211 $id $FriendlyName) { $kind = 'intel-be211'; $chip = 'Intel BE211 (Wi-Fi 7, CNVi)' }
@@ -248,7 +251,7 @@ function Select-SupportedWifiCard($Devices) {
     $kind = (Classify-WifiCard $dev.InstanceId $dev.FriendlyName).Kind
     if ($kind -like 'supported*' -or $kind -eq 'intel-be-exp') {
       # RTL8821CU: prefer the WLAN function MI_02 over the composite parent.
-      if ("$($dev.InstanceId)" -match '^USB\\VID_0BDA&PID_C820&MI_02(?=&|\\|$)') { return $dev }
+      if ("$($dev.InstanceId)" -match '^USB\\VID_0BDA&PID_(C820|B851)&MI_02(?=&|\\|$)') { return $dev }
       if (-not $fallback) { $fallback = $dev }
     }
   }
@@ -550,6 +553,7 @@ if ($SelfTest) {
     @('PCI\VEN_8086&DEV_7740&SUBSYS_01108086&REV_00\3&1', 'intel-be', 'Intel Wi-Fi 7 (CNVi, 8086:7740)', 'Intel(R) Wi-Fi 7 BE211 320MHz'),
     @('PCI\VEN_8086&DEV_24FD&SUBSYS_10108086&REV_78\4&1', 'intel-old', 'Intel Wireless-AC 8265'),
     @('PCI\VEN_8086&DEV_A370&SUBSYS_00348086&REV_10\3&11583659&0&A3', 'supported-iwm', 'Intel Wireless-AC 9560 (9000, experimental)'),
+    @('PCI\VEN_8086&DEV_2526&SUBSYS_40108086&REV_29\4&1', 'supported-iwm', 'Intel Wireless-AC 9260 (9000, experimental)'),
     @('pci\ven_8086&dev_a370&subsys_00348086', 'supported-iwm', 'Intel Wireless-AC 9560 (9000, experimental)'),
     @('PCI\VEN_8086&DEV_1234&SUBSYS_00008086\4&1', 'intel-other', 'Intel 1234 (not in nekodrop''s table)'),
     @('PCI\VEN_10EC&DEV_C852&SUBSYS_C85210EC&REV_00\4&1&0&00E8', 'supported-rtl', 'Realtek RTL8852CE'),
@@ -576,14 +580,18 @@ if ($SelfTest) {
     @('PCI\VEN_14C3&DEV_7902&SUBSYS_790214C3\4&1', 'supported-mtk', 'MediaTek MT7902'),
     @('PCI\VEN_17CB&DEV_1103&SUBSYS_010817CB\4&1', 'qcom', 'Qualcomm WCN6855 (FastConnect 6800/6900)'),
     @('PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B&REV_01\4&1', 'supported-qca', 'Qualcomm WCN7850 (FastConnect 7800, E0F7105B)'),
+    @('PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC&REV_01\4&1', 'supported-qca', 'Qualcomm WCN7850 (FastConnect 7800, 80001EAC, experimental)'),
+    @('PCI\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01\4&1', 'qcom-unverified', 'Qualcomm WCN7850 (unverified OEM board)'),
     @('PCI\VEN_17CB&DEV_1107&SUBSYS_12341028&REV_01\4&1', 'qcom-unverified', 'Qualcomm WCN7850 (unverified OEM board)'),
     @('PCI\VEN_168C&DEV_003E&SUBSYS_3212144F\4&1', 'qcom', 'Qualcomm Atheros QCA6174'),
     @('PCI\VEN_14E4&DEV_43A0&SUBSYS_0000106B\4&1', 'bcm', 'Broadcom BCM4360'),
     @('USB\VID_2357&PID_0150\00E04C000001', 'supported-rtl-usb', 'TP-Link RTL8832CU (USB)'),
     @('usb\vid_2357&pid_0150&rev_0100', 'supported-rtl-usb', 'TP-Link RTL8832CU (USB)'),
     @('USB\VID_0BDA&PID_C820&MI_02\7&1D92DF5B&0&0002', 'supported-rtl-usb', 'Realtek RTL8821CU (USB, experimental)'),
-  @('USB\VID_0BDA&PID_C812\123456', 'supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)'),
     @('usb\vid_0bda&pid_c820&rev_0200', 'supported-rtl-usb', 'Realtek RTL8821CU (USB, experimental)'),
+    @('USB\VID_0BDA&PID_C812\123456', 'supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)'),
+    @('usb\vid_0bda&pid_c812&rev_0200', 'supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)'),
+    @('USB\VID_0BDA&PID_C8120\1', 'usb', 'Realtek RTL8812CU (5-digit PID, not in nekodrop''s table)'),
     @('USB\VID_0BDA&PID_8812\00E04C000001', 'usb', 'Realtek 8812 (not in nekodrop''s table)'),
     @('PCI\VEN_1AE0&DEV_1234&SUBSYS_00001AE0\4&1', 'other', 'vendor 1AE0 1234 (not in nekodrop''s table)')
   )
@@ -605,6 +613,10 @@ if ($SelfTest) {
   if (Test-KnownWifiId 'USB\VID_0BDA&PID_C8200\1') { $fail += '5-digit PID C8200 matched as a known Wi-Fi ID' }
   $usb8821Ok = [pscustomobject]@{ InstanceId = 'USB\VID_0BDA&PID_C820&MI_02\7&1D92DF5B&0&0002'; FriendlyName = 'Realtek RTL8821CU Wireless LAN 802.11ac USB NIC' }
   if ((Select-SupportedWifiCard @($usbNo, $usbBad, $usb8821Ok)) -ne $usb8821Ok) { $fail += 'expected the RTL8821CU as a supported USB adapter' }
+  $usb8812Card = Classify-WifiCard 'USB\VID_0BDA&PID_C812\123456'
+  if ($usb8812Card.Status -notmatch 'on-demand' -or $usb8812Card.Status -notmatch 'WinUSB') { $fail += ('0BDA:C812 status missing on-demand/WinUSB: ' + $usb8812Card.Status) }
+  if (Test-KnownWifiId 'USB\VID_0BDA&PID_C8120\1') { $fail += '5-digit PID C8120 matched as a known Wi-Fi ID' }
+  if (-not (Test-KnownWifiId 'USB\VID_0BDA&PID_C812')) { $fail += '0BDA:C812 not found as Wi-Fi by its ID' }
   $usb8821Bt = [pscustomobject]@{ InstanceId = 'USB\VID_0BDA&PID_C820&MI_00\7&1D92DF5B&0&0000'; FriendlyName = 'Realtek Bluetooth Adapter' }
   if ((Classify-WifiCard $usb8821Bt.InstanceId $usb8821Bt.FriendlyName).Kind -like 'supported*') { $fail += '0BDA:C820 Bluetooth MI_00 classified as Wi-Fi' }
   $usb8821Parent = [pscustomobject]@{ InstanceId = 'USB\VID_0BDA&PID_C820\7&1D92DF5B&0&0000'; FriendlyName = 'USB Composite Device' }
@@ -1119,7 +1131,7 @@ if ($card) {
   W "- Device: $($card.FriendlyName), status $($card.Status), class $($card.Class)"
   W "- Hardware ID: ``$(($card.InstanceId -split '\\')[1])``"
   $c = Classify-WifiCard $card.InstanceId $card.FriendlyName
-  if ($card.InstanceId -match '^PCI\\VEN_8086&DEV_(A840|7740)(?=&|\\|$)' -or $card.InstanceId -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820)(?=&|\\|$)') {
+  if ($card.InstanceId -match '^PCI\\VEN_8086&DEV_(A840|7740)(?=&|\\|$)' -or $card.InstanceId -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820|0BDA&PID_C812|0BDA&PID_B851)(?=&|\\|$)') {
     W "- Chip: $($c.Chip); $($c.Status)"
   }
   W "- Driver: service $(Card-Prop 'DEVPKEY_Device_Service'), INF $(Card-Prop 'DEVPKEY_Device_DriverInfPath'), version $(Card-Prop 'DEVPKEY_Device_DriverVersion'), provider $(Card-Prop 'DEVPKEY_Device_DriverProvider')"

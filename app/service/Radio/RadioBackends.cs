@@ -38,6 +38,8 @@ public enum ChipKind
     /// <summary>Realtek RTL8821CU (USB, 0BDA:C820, Jaguar2 C8821C, 1T1R): the RTL devourer radio
     /// over WinUSB, nekodrop-radio-rtl.exe --usb vid:pid. Monitor and inject only.</summary>
     Rtl8821Usb,
+    /// <summary>Realtek RTL8851BU (USB, 0BDA:B851, AX 1SS): native 8851B BB/RF over WinUSB.</summary>
+    Rtl8851Usb,
     /// <summary>Realtek RTL8812CU (USB, 0BDA:C812, Jaguar3 rtl8822c, 2T2R): the devourer Jaguar3
     /// path over WinUSB, nekodrop-radio-rtl.exe --usb vid:pid. Monitor and inject only.</summary>
     Rtl8812Usb,
@@ -195,8 +197,8 @@ public static class RadioBackends
     public static RadioVendor VendorOf(ChipKind chip) => chip switch
     {
         ChipKind.Iwx or ChipKind.Iwm => RadioVendor.Intel,
-        ChipKind.Rtl8852 or ChipKind.Rtl8821 or ChipKind.Rtl8852Usb or ChipKind.Rtl8821Usb or ChipKind.Rtl8812Usb
-                           or ChipKind.Rtw89 => RadioVendor.Realtek,
+        ChipKind.Rtl8852 or ChipKind.Rtl8821 or ChipKind.Rtl8852Usb or ChipKind.Rtl8821Usb or ChipKind.Rtl8851Usb or ChipKind.Rtl8812Usb
+        or ChipKind.Rtw89 => RadioVendor.Realtek,
         ChipKind.Mt7902 or ChipKind.Mt7925 or ChipKind.Mt792x or ChipKind.Mt7927 => RadioVendor.MediaTek,
         ChipKind.QcaWcn7850 => RadioVendor.Qualcomm,
         _ => throw new NotSupportedException($"no vendor for chip {chip}"),

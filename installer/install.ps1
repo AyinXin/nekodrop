@@ -76,7 +76,7 @@ $WifiChips = @{
   '8086:24F3' = @('intel-old', 'Intel Wireless-AC 8260')
   '8086:24F4' = @('intel-old', 'Intel Wireless-AC 8260')
   '8086:24FD' = @('intel-old', 'Intel Wireless-AC 8265')
-  '8086:2526' = @('intel-old', 'Intel Wireless-AC 9260')
+  '8086:2526' = @('supported-iwm', 'Intel Wireless-AC 9260 (9000, experimental)')
   '8086:9DF0' = @('intel-old', 'Intel Wireless-AC 9560 (8th/9th gen Core)')
   '8086:A370' = @('supported-iwm', 'Intel Wireless-AC 9560 (9000, experimental)')
   # Intel Wi-Fi 7 (Linux iwlwifi's Bz/Gl/Sc device IDs): BE200 and the
@@ -142,21 +142,22 @@ $WifiChips = @{
   '0BDA:C820' = @('supported-rtl-usb', 'Realtek RTL8821CU (USB, experimental)')
   # Realtek RTL8811CU (USB 0BDA:C811, single Wi-Fi interface, the same Jaguar2 C8821C).
   '0BDA:C811' = @('supported-rtl-usb', 'Realtek RTL8811CU (USB, experimental)')
-  # Realtek RTL8812CU (USB 0BDA:C812, single Wi-Fi interface, Jaguar3 rtl8822c).
   '0BDA:C812' = @('supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)')
+  # Realtek RTL8851BU (USB 0BDA:B851, MI_02 WLAN, native AX 1SS Kestrel path).
+  '0BDA:B851' = @('supported-rtl-usb', 'Realtek RTL8851BU (USB, experimental)')
 }
 # kind -> what the report says, and a hint for the reader (may be empty).
 $WifiKinds = @{
   'supported'     = @('supported by nekodrop', '')
-  'supported-iwm' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in Intel 9000-series iwm backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Please post a diagnostic report in an issue whether it works or not.')
+  'supported-iwm' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in Intel 9000-series iwm backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. The AC 9560 can also join Wi-Fi beside AirDrop when the router is on channel 44, 149 or 6. Please post a diagnostic report in an issue whether it works or not.')
   'lan-share-only' = @('not supported for AirDrop; LAN-share-only mode is available', 'Keep the Windows Wi-Fi driver. Xiaomi HyperOS Share uses the normal LAN; nekodrop must not take over this card.')
   'supported-mtk' = @('supported by nekodrop (5 GHz Wi-Fi beside AirDrop, or on-demand; built-in MediaTek backend)', 'Joins 5 GHz Wi-Fi beside AirDrop, or runs on demand while Windows keeps Wi-Fi.')
   'supported-mt7925' = @('supported by nekodrop (5 GHz Wi-Fi beside AirDrop, or on-demand; built-in MediaTek MT7925 backend)', 'Joins 5 GHz Wi-Fi beside AirDrop, or runs on demand while Windows keeps Wi-Fi.')
   'supported-mt7927' = @('supported by nekodrop (experimental, on-demand AirDrop; built-in MediaTek MT7927 backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Please post a diagnostic report in an issue whether it works or not.')
   'supported-rtl' = @('supported by nekodrop (on-demand AirDrop, built-in Realtek devourer backend: RTL8821CE/RTL8822CE/RTL8852BE/RTL8852CE)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers.')
   'supported-rtw89' = @('supported by nekodrop (on-demand AirDrop, built-in RTL8922AE backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers.')
-  'supported-qca' = @('supported by nekodrop (on-demand AirDrop, built-in Qualcomm WCN7850 backend; verified board E0F7105B)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Uses exact BDF bus=pci,vendor=17cb,device=1107,subsystem-vendor=105b,subsystem-device=e0f7,qmi-chip-id=2,qmi-board-id=255.')
-  'qcom-unverified' = @('not supported: unverified Qualcomm WCN7850 OEM board (keeping qcwlan)', 'Automatic takeover is currently restricted to verified subsystem E0F7105B. Keep Qualcomm qcwlan in place on other OEM boards until an exact BDF and hand-back are verified.')
+  'supported-qca' = @('supported by nekodrop (on-demand AirDrop, built-in Qualcomm WCN7850 backend; boards E0F7105B and 80001EAC)', 'Windows keeps Wi-Fi normally; nekodrop takes the card only during AirDrop transfers. Uses the exact BDF of the board (subsystem 105b:e0f7, or 1eac:8000, experimental; qmi-chip-id=2,qmi-board-id=255), never a generic one.')
+  'qcom-unverified' = @('not supported: unverified Qualcomm WCN7850 OEM board (keeping qcwlan)', 'Automatic takeover is currently restricted to subsystems E0F7105B and 80001EAC. Keep Qualcomm qcwlan in place on other OEM boards until an exact BDF and hand-back are verified.')
   'supported-rtl-usb' = @('supported by nekodrop (on-demand AirDrop, USB WinUSB backend)', 'Windows keeps Wi-Fi normally; nekodrop takes the adapter only during AirDrop transfers.')
   'intel-fw'      = @('not supported: its firmware is not shipped upstream', 'nekodrop runs the Intel cards whose firmware ForbiddenItlwm ships (API 68); this one has none there.')
   'intel-old'     = @('not supported: an older Intel generation that needs a separate radio driver', 'Adding its ID is not enough, so nekodrop has no plan for it. An Intel AX200 or AX210 works if the laptop accepts another card.')
@@ -196,7 +197,7 @@ function Classify-WifiCard([string]$InstanceId, [string]$FriendlyName = '') {
     # and any other interface must not be classified as the Wi-Fi card.
     $usbFunction = ''
     if ($id -match '&MI_([0-9A-F]{2})(?=&|\\|$)') { $usbFunction = $Matches[1] }
-    $wifiFunction = -not ($key -eq '0BDA:C820' -and $usbFunction -and $usbFunction -ne '02')
+    $wifiFunction = -not ($key -in '0BDA:C820','0BDA:B851' -and $usbFunction -and $usbFunction -ne '02')
     if ($vendor -and $WifiChips.ContainsKey($key) -and $WifiChips[$key][0] -like 'supported*' -and $wifiFunction) {
       $kind = $WifiChips[$key][0]; $chip = $WifiChips[$key][1]
     } else { $kind = 'usb' }
@@ -216,6 +217,7 @@ function Classify-WifiCard([string]$InstanceId, [string]$FriendlyName = '') {
     elseif ($id -match '^PCI\\VEN_8086&DEV_E440&SUBSYS_00948086(?=&|\\|$)') { $kind = 'supported'; $chip = 'Intel AX211 (Panther Lake GF)' }
     elseif ($vendor -eq '17CB' -and $device -eq '1107') {
       if ($id -match '^PCI\\VEN_17CB&DEV_1107&SUBSYS_E0F7105B(?=&|\\|$)') { $kind = 'supported-qca'; $chip = 'Qualcomm WCN7850 (FastConnect 7800, E0F7105B)' }
+      elseif ($id -match '^PCI\\VEN_17CB&DEV_1107&SUBSYS_80001EAC(?=&|\\|$)') { $kind = 'supported-qca'; $chip = 'Qualcomm WCN7850 (FastConnect 7800, 80001EAC, experimental)' }
       else { $kind = 'qcom-unverified'; $chip = 'Qualcomm WCN7850 (unverified OEM board)' }
     }
     elseif (Test-UnportedBe211 $id $FriendlyName) { $kind = 'intel-be211'; $chip = 'Intel BE211 (Wi-Fi 7, CNVi)' }
@@ -248,7 +250,7 @@ function Test-KnownWifiId([string]$InstanceId) {
 # The supported-card check: exact Intel, Realtek, MediaTek and TP-Link USB IDs,
 # with a 4-hex boundary so a 5-digit device ID (e.g. DEV_43F01, DEV_C8520 or
 # PID_01500) can never match.
-$SupportedCardPattern = '^(?:PCI\\(?:VEN_8086&DEV_(' + ($SupportedIntelIds -join '|') + ')|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_E0F7105B)|USB\\(?:VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812))(?=&|\\|$)'
+$SupportedCardPattern = '^(?:PCI\\(?:VEN_8086&DEV_(' + ($SupportedIntelIds -join '|') + ')|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC))|USB\\(?:VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812|VID_0BDA&PID_B851))(?=&|\\|$)'
 # 8086:7740 is the Arrow Lake CNVi slot. Which radio module sits on it (AX203
 # HR, AX211 GF, BE201/BE211 Wi-Fi 7) the radio only reads at bring-up, so the
 # card failed there with "unsupported card: Bz with RF type ..." (#30). Intel's
@@ -264,7 +266,7 @@ function Format-CnviWifi7Message($dev) {
   return "This PC's Intel card ($name, PCI\VEN_8086&DEV_7740) carries a Wi-Fi 7 radio. On this ID nekodrop runs only the AX203, AX211 and BE201 radios; nekodrop cannot run here."
 }
 function Test-NonWifiRtl8821Function([string]$InstanceId) {
-  return ("$InstanceId" -match '^USB\\VID_0BDA&PID_C820&MI_(?!02(?=&|\\|$))[0-9A-F]{2}(?=&|\\|$)')
+  return ("$InstanceId" -match '^USB\\VID_0BDA&PID_(C820|B851)&MI_(?!02(?=&|\\|$))[0-9A-F]{2}(?=&|\\|$)')
 }
 function Test-SupportedWifiCard($dev) {
   return ($dev.InstanceId -match $SupportedCardPattern -and -not (Test-NonWifiRtl8821Function $dev.InstanceId) -and
@@ -680,6 +682,26 @@ function New-NekoDriverCertificate {
   }
 }
 
+# Trusts the new driver certificate on this PC. Security software can refuse the
+# write even to an administrator (#787): wait, try again, then try certutil.
+function Add-NekoTrustedCertificate([string]$File, [string]$Store) {
+  $first = ''
+  foreach ($attempt in 1..3) {
+    try {
+      Import-Certificate -FilePath $File -CertStoreLocation "Cert:\LocalMachine\$Store" -ErrorAction Stop | Out-Null
+      return
+    } catch {
+      if (-not $first) { $first = $_.Exception.Message }
+      Write-Warning "Import-Certificate ($Store), attempt ${attempt}: $($_.Exception.Message)"
+      if ($attempt -lt 3) { Start-Sleep -Seconds 2 }
+    }
+  }
+  $tool = Start-Process -FilePath "$env:SystemRoot\System32\certutil.exe" -ArgumentList "-f -addstore $Store `"$File`"" -WindowStyle Hidden -Wait -PassThru
+  if ($tool.ExitCode -ne 0) {
+    throw "Windows refused to trust the driver certificate ($Store): $first Security software may be protecting the certificate store. Pause it, then run the setup again. The previously installed driver is unchanged."
+  }
+}
+
 function Invoke-NekoDriverSigning([scriptblock]$Sign) {
   $cert = New-NekoDriverCertificate
   if (-not $cert.Thumbprint) { throw 'New-SelfSignedCertificate returned no driver certificate' }
@@ -688,7 +710,7 @@ function Invoke-NekoDriverSigning([scriptblock]$Sign) {
       $public = Join-Path $driver 'nekodrop-signing.cer'
       Export-Certificate -Cert $cert -FilePath $public | Out-Null
       foreach ($store in $TrustStores) {
-        Import-Certificate -FilePath $public -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
+        Add-NekoTrustedCertificate $public $store
       }
       & $Sign $cert
     } finally {
@@ -723,7 +745,12 @@ if ($SelfTest) {
   # Shadow PKI and store operations only in this scope. No real keys or trust.
   & {
     $Service = 'NekoDropService'
+    function Start-Sleep { }
     function Start-Process($ArgumentList) {
+      if ($ArgumentList -clike '-f -addstore TrustedPublisher "*nekodrop-signing.cer"') {
+        $ops.Add('certutil')
+        return [pscustomobject]@{ ExitCode = [int]($scenario -ne 'certutil') }
+      }
       if ($ArgumentList -cne 'config NekoDropService binPath= "\"C:\Program Files\nekodrop\nekodrop-engine.exe\" service"') {
         throw "Incorrect service command: $ArgumentList"
       }
@@ -746,7 +773,9 @@ if ($SelfTest) {
     }
     function Export-Certificate { }
     function Import-Certificate($CertStoreLocation) {
-      if ($scenario -eq 'import' -and $CertStoreLocation -like '*TrustedPublisher') { throw 'import rejected' }
+      if ($CertStoreLocation -notlike '*TrustedPublisher') { return }
+      if ($scenario -in 'import','certutil') { throw 'import rejected' }
+      if ($scenario -eq 'retry' -and -not $ops.Contains('retry')) { $ops.Add('retry'); throw 'import rejected' }
     }
     function Get-ChildItem($store) {
       foreach ($id in 'old','new') {
@@ -757,7 +786,7 @@ if ($SelfTest) {
     function Remove-Item($LiteralPath, [switch]$DeleteKey) {
       if ($DeleteKey) { $ops.Add('key') } else { $ops.Add($LiteralPath.Split('\')[-1]) }
     }
-    foreach ($scenario in 'create','import','sign','success') {
+    foreach ($scenario in 'create','import','sign','success','retry','certutil') {
       $ops.Clear()
       $failure = ''
       try {
@@ -768,11 +797,13 @@ if ($SelfTest) {
       } catch { $failure = $_.Exception.Message }
       $want = @{
         create = 'CodeSigningCert,Custom'
-        import = 'CodeSigningCert,Custom,key,new'
+        import = 'CodeSigningCert,Custom,certutil,key,new'
+        retry = 'CodeSigningCert,Custom,retry,sign,key,old,old'
+        certutil = 'CodeSigningCert,Custom,certutil,sign,key,old,old'
         sign = 'CodeSigningCert,Custom,sign,key,new,new'
         success = 'CodeSigningCert,Custom,sign,key,old,old'
       }
-      if (($ops -join ',') -ne $want[$scenario] -or ($scenario -eq 'success') -ne ($failure -eq '')) {
+      if (($ops -join ',') -ne $want[$scenario] -or ($scenario -in 'success','retry','certutil') -ne ($failure -eq '')) {
         throw "Driver signing fixture $scenario failed: $ops / $failure"
       }
     }
@@ -786,7 +817,7 @@ if ($SelfTest) {
   function Ascii([string]$s) { return ("$s" -cmatch '^[\x09\x0A\x0D\x20-\x7E]*$') }
 
   # Exact supported IDs with a 4-hex boundary.
-  if ($SupportedCardPattern -ne '^(?:PCI\\(?:VEN_8086&DEV_(43F0|A0F0|02F0|06F0|34F0|3DF0|4DF0|2723|2725|7A70|7AF0|51F0|51F1|54F0|7F70|7740|A840|7E40|E440)|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_E0F7105B)|USB\\(?:VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812))(?=&|\\|$)') {
+  if ($SupportedCardPattern -ne '^(?:PCI\\(?:VEN_8086&DEV_(43F0|A0F0|02F0|06F0|34F0|3DF0|4DF0|2723|2725|7A70|7AF0|51F0|51F1|54F0|7F70|7740|A840|7E40|E440)|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC))|USB\\(?:VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812|VID_0BDA&PID_B851))(?=&|\\|$)') {
     $fail += "supported-card pattern changed: $SupportedCardPattern"
   }
   foreach ($mtkDev in '7902', '7920', '7961', '0608', '7922', '0616') {
@@ -885,14 +916,14 @@ if ($SelfTest) {
   }
   if ((Classify-WifiCard 'USB\VID_0BDA&PID_C8110\1').Kind -eq 'supported-rtl-usb') { $fail += '5-digit PID C8110 matched as RTL8811CU' }
   if (-not (Test-KnownWifiId 'USB\VID_0BDA&PID_C811')) { $fail += '0BDA:C811 not found as Wi-Fi by its ID' }
-  # The Realtek RTL8812CU (0BDA:C812): Jaguar3 rtl8822c, a single-function USB device.
-  foreach ($ok8812 in 'USB\VID_0BDA&PID_C812\123456', 'USB\VID_0BDA&PID_C812', 'usb\vid_0bda&pid_c812&rev_0200') {
-    if ($ok8812 -notmatch $SupportedCardPattern) { $fail += "$ok8812 not accepted" }
-    $rc8812 = Classify-WifiCard $ok8812
-    if ($rc8812.Kind -ne 'supported-rtl-usb' -or $rc8812.Chip -ne 'Realtek RTL8812CU (USB, experimental)') { $fail += "$ok8812 classified as $($rc8812.Kind) / $($rc8812.Chip)" }
-  }
   if ((Classify-WifiCard 'USB\VID_0BDA&PID_C8120\1').Kind -eq 'supported-rtl-usb') { $fail += '5-digit PID C8120 matched as RTL8812CU' }
   if (-not (Test-KnownWifiId 'USB\VID_0BDA&PID_C812')) { $fail += '0BDA:C812 not found as Wi-Fi by its ID' }
+  # The Realtek RTL8812CU (0BDA:C812): Jaguar3 rtl8822c, a single-function USB device.
+  foreach ($ok8812 in 'USB\VID_0BDA&PID_C812\123456', 'USB\VID_0BDA&PID_C812', 'usb\vid_0bda&pid_c812&rev_0200') {
+    if ($ok8812 -notmatch $SupportedCardPattern) { $fail += ($ok8812 + ' not accepted') }
+    $rc8812 = Classify-WifiCard $ok8812
+    if ($rc8812.Kind -ne 'supported-rtl-usb' -or $rc8812.Chip -ne 'Realtek RTL8812CU (USB, experimental)') { $fail += ($ok8812 + ' classified as ' + $rc8812.Kind + ' / ' + $rc8812.Chip) }
+  }
   foreach ($no in 'PCI\VEN_8086&DEV_43F01&SUBSYS_00748086', 'PCI\VEN_8086&DEV_272B1&SUBSYS_00F48086', 'PCI\VEN_10EC&DEV_C8520&SUBSYS_C85210EC', 'PCI\VEN_10EC&DEV_B8520&SUBSYS_B85217AA', 'PCI\VEN_10EC&DEV_89220&SUBSYS_892210EC', 'PCI\VEN_10EC&DEV_8852&SUBSYS_885217AA', 'PCI\VEN_10EC&DEV_8168&SUBSYS_86771043', 'PCI\VEN_8086&DEV_15F3&SUBSYS_00008086') {
     if ($no -match $SupportedCardPattern) { $fail += "$no accepted as supported" }
   }
@@ -910,6 +941,8 @@ if ($SelfTest) {
     $ic = Classify-WifiCard $okIwm
     if ($ic.Kind -ne 'supported-iwm' -or $ic.Chip -ne 'Intel Wireless-AC 9560 (9000, experimental)') { $fail += "$okIwm classified as $($ic.Kind) / $($ic.Chip)" }
   }
+  $ic = Classify-WifiCard 'PCI\VEN_8086&DEV_2526&SUBSYS_40108086&REV_29\4&1'
+  if ('PCI\VEN_8086&DEV_2526&SUBSYS_40108086' -notmatch $SupportedCardPattern -or $ic.Kind -ne 'supported-iwm') { $fail += "8086:2526 classified as $($ic.Kind) / $($ic.Chip)" }
   if ('PCI\VEN_8086&DEV_A3700&SUBSYS_00348086' -match $SupportedCardPattern -or (Classify-WifiCard 'PCI\VEN_8086&DEV_A3700&SUBSYS_00348086').Kind -eq 'supported-iwm') {
     $fail += '5-digit device ID DEV_A3700 matched as Intel 9560 (iwm)'
   }
@@ -1137,7 +1170,14 @@ if ($SelfTest) {
       (Classify-WifiCard $wcn7850.InstanceId $wcn7850.FriendlyName).Kind -ne 'supported-qca') {
     $fail += 'Qualcomm WCN7850 E0F7105B must be AirDrop-supported (supported-qca)'
   }
+  $qca1Eac = Dev 'PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC&REV_01' 'Qualcomm FastConnect 7800'
+  $qca1EacPlan = Get-RadioPlan @($qca1Eac)
+  if ($qca1EacPlan.LanOnly -or $qca1EacPlan.Cards.Count -ne 1 -or
+      (Classify-WifiCard $qca1Eac.InstanceId $qca1Eac.FriendlyName).Kind -ne 'supported-qca') {
+    $fail += 'Qualcomm WCN7850 80001EAC must be AirDrop-supported (supported-qca)'
+  }
   foreach ($qcaUnknown in (Dev 'PCI\VEN_17CB&DEV_1107&SUBSYS_12341028&REV_01' 'Qualcomm FastConnect 7800'),
+                          (Dev 'PCI\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01' 'Qualcomm FastConnect 7800'),
                           (Dev 'PCI\VEN_17CB&DEV_1107' 'Qualcomm FastConnect 7800')) {
     if (-not (Get-RadioPlan @($qcaUnknown)).LanOnly -or
         (Classify-WifiCard $qcaUnknown.InstanceId $qcaUnknown.FriendlyName).Kind -ne 'qcom-unverified') {
@@ -1328,9 +1368,15 @@ Step 'fetch Wi-Fi firmware matching this PC (SHA-256 verified)' {
     if (Test-Path -LiteralPath $fwCache -PathType Container) {
       $fwArgs += @('--cache', $fwCache)
     }
-    & $engine cli @fwArgs | Out-Host
+    # Windows PowerShell turns native stderr into errors, and the transcript would
+    # miss which address failed and why (#762).
+    $keep = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $said = @(& $engine cli @fwArgs 2>&1 | ForEach-Object { "$_" }) }
+    finally { $ErrorActionPreference = $keep }
+    $said | Out-Host
     if ($LASTEXITCODE -ne 0) {
-      throw "failed to download Wi-Fi firmware for this PC (exit $LASTEXITCODE). Check your internet connection or use an installer built with -BundleFirmware."
+      throw "failed to download Wi-Fi firmware for this PC (exit $LASTEXITCODE). Check your internet connection or proxy and run the installer again. $($said -join ' ')"
     }
   }
 }
@@ -1511,7 +1557,7 @@ $winusbInf = Join-Path $driver 'nekodrop_winusb.inf'
 $hasWinusb = Test-Path -LiteralPath $winusbInf
 # A PC whose only supported card is the USB adapter cannot run without it.
 if (-not $hasWinusb) {
-  $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812)(?=&|\\|$)' }).Count
+  $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812|0BDA&PID_B851)(?=&|\\|$)' }).Count
   $pciPresent = [bool]@($pnpAll | Where-Object { (Test-SupportedWifiCard $_) -and "$($_.InstanceId)" -match '^PCI\\' }).Count
   if ($usbPresent -and -not $pciPresent) {
     throw 'The USB Wi-Fi adapter (TP-Link RTL8832CU or Realtek RTL8821CU) needs the WinUSB driver package (driver\nekodrop_winusb.inf), which this installer does not carry. Rebuild the installer with scripts\build-installer.ps1.'
@@ -1636,7 +1682,7 @@ Step 'add the driver packages to the store (binds nothing)' {
   # USB card is taken (Card.Bind forces the signed INF), so skipping it here loses
   # nothing.
   if ($hasWinusb) {
-    $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812)(?=&|\\|$)' }).Count
+    $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812|0BDA&PID_B851)(?=&|\\|$)' }).Count
     if ($usbPresent) {
       & $pnputil /add-driver $winusbInf | Out-Null
       if ($LASTEXITCODE -ne 0) { throw "pnputil could not add the WinUSB driver ($LASTEXITCODE)" }

@@ -27,23 +27,25 @@ $ErrorActionPreference = 'Continue'
 # driver/regproxy/winawdl_regproxy.inf, driver/winusb/nekodrop_winusb.inf,
 # installer/report.ps1 and install.ps1.
 $SupportedIntelIds = @('43F0', 'A0F0', '02F0', '06F0', '34F0', '3DF0', '4DF0', '2723', '2725', '7A70', '7AF0', '51F0', '51F1', '54F0', '7F70', '7740', 'A840', '7E40', 'E440')
-$KnownCatalogIds = @($SupportedIntelIds | ForEach-Object { "8086:$_" }) + @('8086:272B', '8086:A370', '10EC:C852', '10EC:C821', '10EC:B852', '10EC:B85B', '10EC:8922', '10EC:892B', '14C3:7902', '14C3:7920', '14C3:7961', '14C3:0608', '14C3:7922', '0B48:7922', '14C3:0616', '14C3:7925', '14C3:0717', '14C3:7927', '14C3:6639', '14C3:0738', '17CB:1107')
+$KnownCatalogIds = @($SupportedIntelIds | ForEach-Object { "8086:$_" }) + @('8086:272B', '8086:A370', '8086:2526', '10EC:C852', '10EC:C821', '10EC:B852', '10EC:B85B', '10EC:8922', '10EC:892B', '14C3:7902', '14C3:7920', '14C3:7961', '14C3:0608', '14C3:7922', '0B48:7922', '14C3:0616', '14C3:7925', '14C3:0717', '14C3:7927', '14C3:6639', '14C3:0738', '17CB:1107')
 # The USB adapters the radio drives over WinUSB ('vendor:device'), kept in step
 # with driver/winusb/nekodrop_winusb.inf and the installer/report tables.
-$KnownUsbCatalogIds = @('2357:0150', '0BDA:C820', '0BDA:C811', '0BDA:C812')
+$KnownUsbCatalogIds = @('2357:0150', '0BDA:C820', '0BDA:B851', '0BDA:C811', '0BDA:C812')
 # PCI IDs whose automatic takeover and fallback restore are restricted to
 # verified OEM subsystem boards (matching driver/regproxy/winawdl_regproxy.inf
 # and rust/crates/nekodrop-service/src/card_catalog.rs). Devices already bound
 # to nekodrop's proxy are always restored regardless of subsystem.
 $VerifiedSubsysCatalogIds = @{
-  '17CB:1107' = @('E0F7105B')
+  '17CB:1107' = @('E0F7105B', '80001EAC')
 }
 # Composite USB adapters whose Wi-Fi function is a specific interface (matching
 # driver/winusb/nekodrop_winusb.inf). Keeps Bluetooth / composite parent nodes
 # out of Wi-Fi restore and preserves the exact &MI_XX HardwareId for binding.
 $KnownUsbInterfaceIds = @{
   '0BDA:C820' = '02'
+  '0BDA:B851' = '02'
 }
+
 $ProxyInfNames = @('winawdl_regproxy.inf', 'nekodrop-wlan.inf', 'nekodrop_winusb.inf')
 $ProxyServices = @('WUDFRd', 'nekodrop-wlan', 'WinUSB')
 $ProxyProvider = 'winairdrop project'
@@ -590,6 +592,13 @@ if ($SelfTest) {
   $wcn7850Id = 'PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B&REV_01\6&1'
   $pickedQca = Resolve-RestoreTargetDevice @((Dev $wcn7850Id 'qcwlan' 'oem28.inf' 'Qualcomm Technologies, Inc.')) @()
   if (-not $pickedQca -or $pickedQca.InstanceId -ne $wcn7850Id) { $fail += '17CB:1107 not selected for restore' }
+  $wcn1EacId = 'PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC&REV_01\6&1'
+  $picked1Eac = Resolve-RestoreTargetDevice @((Dev $wcn1EacId 'qcwlan' 'oem28.inf' 'Qualcomm Technologies, Inc.')) @()
+  if (-not $picked1Eac -or $picked1Eac.InstanceId -ne $wcn1EacId) { $fail += '17CB:1107 board 80001EAC not selected for restore' }
+  $wcn1EacSibling = 'PCI\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01\6&1'
+  if ($null -ne (Resolve-RestoreTargetDevice @((Dev $wcn1EacSibling 'qcwlan' 'oem28.inf' 'Qualcomm Technologies, Inc.')) @())) {
+    $fail += 'unlisted 17CB:1107 board 80011EAC was selected for restore'
+  }
   foreach ($d in $SupportedIntelIds) {
     $id = "PCI\VEN_8086&DEV_$d&SUBSYS_00748086&REV_00\3&11583659&0&A3"
     $pci = Get-PciVendorDevice $id

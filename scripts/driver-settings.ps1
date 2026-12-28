@@ -11,7 +11,7 @@ $DriverSettings = @{
   CertFile     = 'winairdrop-signing.cer'
   # The cards the radio drives (iwxradio/src/cards.h): Qu/QuZ CNVi, AX200,
   # AX210 family, the Bz AX203, experimental BE200/BE201 and the Ma AX211.
-  DeviceIds    = @('43F0', 'A0F0', '02F0', '06F0', '34F0', '3DF0', '4DF0', '2723', '2725', '272B', '7A70', '7AF0', '51F0', '51F1', '54F0', '7F70', '7740', 'A840', '7E40', 'A370')
+  DeviceIds    = @('43F0', 'A0F0', '02F0', '06F0', '34F0', '3DF0', '4DF0', '2723', '2725', '272B', '7A70', '7AF0', '51F0', '51F1', '54F0', '7F70', '7740', 'A840', '7E40', 'A370', '2526')
   # Experimental Realtek PCIe card: RTL8821CE. The regproxy INF already binds the
   # generic PCI\VEN_10EC&DEV_C821 hardware ID, so take-card/give-card find it too.
   RtlDeviceIds = @('C821')
@@ -31,7 +31,7 @@ $WinUsbSettings = @{
   CertFile     = $DriverSettings.CertFile
   # 'vendor:device' USB IDs the radio drives (TP-Link RTL8832CU, C8852C die;
   # Realtek RTL8821CU, Jaguar2 C8821C whose Wi-Fi function is interface MI_02).
-  UsbIds       = @('2357:0150', '0BDA:C820', '0BDA:C811', '0BDA:C812')
+  UsbIds       = @('2357:0150', '0BDA:C820', '0BDA:C811', '0BDA:B851', '0BDA:C812')
   TrustStores  = $DriverSettings.TrustStores
 }
 
@@ -75,7 +75,7 @@ function Get-WinUsbCard {
   # bind that interface, never the USB composite parent or its Bluetooth sibling.
   $pattern = '^USB\\(?:' + (($WinUsbSettings.UsbIds | ForEach-Object {
                 $v, $d = $_ -split ':'
-                if ($v -eq '0BDA' -and $d -eq 'C820') { "VID_$v&PID_$d&MI_02" } else { "VID_$v&PID_$d" }
+                if ($v -eq '0BDA' -and $d -in 'C820','B851') { "VID_$v&PID_$d&MI_02" } else { "VID_$v&PID_$d" }
               }) -join '|') + ')(?=&|\\|$)'
   Get-PnpDevice -PresentOnly |
     Where-Object { $_.InstanceId -match $pattern } |
