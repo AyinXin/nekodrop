@@ -29,14 +29,10 @@ const QUALCOMM_PROVIDERS: &[&str] = &["Qualcomm"];
 const AX201_SOF_HR_ID: &str = r"PCI\VEN_8086&DEV_7AF0&SUBSYS_00748086";
 const AX201_SOF_HR_7A70_ID: &str = r"PCI\VEN_8086&DEV_7A70&SUBSYS_00748086";
 const E440_GF_SUBSYS_ID: &str = r"PCI\VEN_8086&DEV_E440&SUBSYS_00948086";
-/// Qualcomm WCN7850 boards allowed for automatic takeover, each with an exact BDF
-/// in linux-firmware's board-2.bin: `105B:E0F7` (MSI MS-7E59 / NCM865) and
-/// `1EAC:8000` (ASUS TUF GAMING B650M-E, experimental). Other OEM boards stay on
-/// qcwlan until they have an exact BDF and qcwlan restore results.
-pub const WCN7850_VERIFIED_SUBSYS_IDS: [&str; 2] = [
-    r"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B",
-    r"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC",
-];
+/// Verified Qualcomm WCN7850 board (MSI MS-7E59 / NCM865). Automatic takeover
+/// is restricted to this subsystem until other OEM boards have verified BDFs
+/// and qcwlan restore results.
+pub const WCN7850_VERIFIED_SUBSYS_ID: &str = r"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B";
 /// 8086:A840 on these subsystems is an AX211 (GF radio), not a BE201 (Intel's netwtw6e.inf, #383).
 const AX211_BZ_SUBSYS_IDS: [&str; 4] = [
     r"PCI\VEN_8086&DEV_A840&SUBSYS_00908086",
@@ -56,15 +52,16 @@ const BE201_ARL_SUBSYS_IDS: [&str; 4] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ChipKind {
     Iwx,
-    /// Intel 9000-series: nekodrop-radio-iwm.exe (iwmradio/). Concurrency depends on the card.
+    /// Intel 9000-series (Wireless-AC 9560, 8086:A370): nekodrop-radio-iwm.exe (iwmradio/). On-demand only.
     Iwm,
     Rtl8852,
     /// RTL8821CE (10EC:C821, Jaguar2 C8821C, 1T1R) on the devourer 88xx PCIe plane.
     Rtl8821,
     Rtl8852Usb,
     Rtl8821Usb,
-    /// RTL8851BU (0BDA:B851, AX 1SS): native 8851B BB/RF on the Kestrel USB daemon.
-    Rtl8851Usb,
+    /// RTL8812CU (USB 0BDA:C812, Jaguar3 rtl8822c, 2T2R): the devourer Jaguar3 path over
+    /// WinUSB. On-demand only, no measured throughput config yet.
+    Rtl8812Usb,
     Rtw89,
     Mt7902,
     Mt7925,
@@ -75,7 +72,7 @@ pub enum ChipKind {
 }
 
 impl ChipKind {
-    /// All 12 built-in chip kinds (excluding external `Plugin`).
+    /// All 13 built-in chip kinds (excluding external `Plugin`).
     pub const BUILTINS: &'static [ChipKind] = &[
         ChipKind::Iwx,
         ChipKind::Iwm,
@@ -83,7 +80,7 @@ impl ChipKind {
         ChipKind::Rtl8821,
         ChipKind::Rtl8852Usb,
         ChipKind::Rtl8821Usb,
-        ChipKind::Rtl8851Usb,
+        ChipKind::Rtl8812Usb,
         ChipKind::Rtw89,
         ChipKind::Mt7902,
         ChipKind::Mt7925,
@@ -147,22 +144,14 @@ impl AdapterCapabilities {
         min_bar_bytes: 0x2000,
         station_on_24ghz: true,
     };
-    /// Intel 9000-series (Wireless-AC 9560, 8086:A370): AWDL listener plus a shared- or
-    /// separate-PHY station (`--sta-config`, concurrent Wi-Fi), 8 KiB BAR0, no Wi-Fi 6 / HE80.
-    /// STA + AWDL concurrent Wi-Fi is verified on the AC 9560 only.
+    /// Intel 9000-series (Wireless-AC 9560, 8086:A370): monitor and inject only (on-demand),
+    /// 8 KiB BAR0, no Wi-Fi 6 / HE80.
     pub const IWM: Self = Self {
-        supports_concurrent_wifi: true,
+        supports_concurrent_wifi: false,
         supports_fast_send: false,
         supports_aggregate: false,
         min_bar_bytes: 0x2000,
         station_on_24ghz: true,
-    };
-    /// Intel 9000-series (Wireless-AC 9260, 8086:2526): same iwmradio backend, but
-    /// concurrent Wi-Fi + AWDL has not been validated on this card, so it stays
-    /// on-demand until tested.
-    pub const IWM_9260: Self = Self {
-        supports_concurrent_wifi: false,
-        ..Self::IWM
     };
     pub const RTL8852: Self = Self {
         supports_concurrent_wifi: false,
@@ -196,8 +185,9 @@ impl AdapterCapabilities {
         min_bar_bytes: 0,
         station_on_24ghz: true,
     };
-    /// RTL8851BU: native 8851B 1SS BB/RF over WinUSB, on demand only.
-    pub const RTL8851_USB: Self = Self {
+    /// RTL8812CU (USB, Jaguar3 rtl8822c): the same devourer radio over WinUSB, monitor/inject
+    /// only, 2T2R, no measured throughput config yet, and WinUSB maps no register BAR.
+    pub const RTL8812_USB: Self = Self {
         supports_concurrent_wifi: false,
         supports_fast_send: false,
         supports_aggregate: false,
@@ -385,12 +375,12 @@ pub fn parse_pnp_id(instance_id: &str) -> Option<(RadioBus, String, String)> {
     None
 }
 
-/// Composite Realtek Wi-Fi/Bluetooth adapters expose WLAN on MI_02. MI_00 and
-/// every other function must stay with the Windows Bluetooth stack.
-fn is_rtl_composite_non_wlan_function(instance_id: &str) -> bool {
+/// 0BDA:C820 is composite: &MI_02 is its WLAN function; MI_00 is Bluetooth
+/// and any other interface must not be classified as the Wi-Fi card.
+fn is_rtl8821_non_wlan_function(instance_id: &str) -> bool {
+    const PREFIX: &str = "USB\\VID_0BDA&PID_C820&MI_";
     let upper = instance_id.to_ascii_uppercase();
-    const PREFIXES: [&str; 2] = ["USB\\VID_0BDA&PID_C820&MI_", "USB\\VID_0BDA&PID_B851&MI_"];
-    let Some(rest) = PREFIXES.iter().find_map(|prefix| upper.strip_prefix(prefix)) else {
+    let Some(rest) = upper.strip_prefix(PREFIX) else {
         return false;
     };
     let function_id = rest.split(|c| c == '&' || c == '\\').next().unwrap_or("");
@@ -404,15 +394,6 @@ fn matches_prefix_id(instance_id: &str, prefix: &str) -> bool {
         return false;
     }
     bytes.len() == pbytes.len() || matches!(bytes[pbytes.len()], b'&' | b'\\')
-}
-
-/// The entry of [`WCN7850_VERIFIED_SUBSYS_IDS`] that `instance_id` belongs to, or
-/// `None` for any other board (including a bare `17CB:1107`).
-pub fn wcn7850_verified_subsys_id(instance_id: &str) -> Option<&'static str> {
-    WCN7850_VERIFIED_SUBSYS_IDS
-        .iter()
-        .copied()
-        .find(|id| matches_prefix_id(instance_id, id))
 }
 
 fn to_string_vec(patterns: &[&str]) -> Vec<String> {
@@ -508,7 +489,7 @@ pub fn ax211_sc_profile() -> AdapterProfile {
 }
 
 /// Diagnostic-only inactive profile for unverified Qualcomm WCN7850 (`17CB:1107`) OEM boards
-/// not in [`WCN7850_VERIFIED_SUBSYS_IDS`]. Keeps `qcwlan` untouched and reports the unsupported board.
+/// other than verified `SUBSYS_E0F7105B`. Keeps `qcwlan` untouched and reports the unsupported board.
 pub fn qca_wcn7850_unverified_profile() -> AdapterProfile {
     let mut profile = pcie(
         "17CB",
@@ -527,15 +508,15 @@ pub fn qca_wcn7850_unverified_profile() -> AdapterProfile {
 /// Whether sustained AirDrop transfers should keep the WinRT BLE beacon active
 /// instead of pausing it (`Beacon::hold(true)`).
 ///
-/// Scoped strictly to the listed Qualcomm WCN7850 boards (`17CB:1107`,
-/// [`WCN7850_VERIFIED_SUBSYS_IDS`]): on this Wi-Fi/BT combo module, calling WinRT
+/// Scoped strictly to the verified Qualcomm WCN7850 board (`17CB:1107`,
+/// `SUBSYS_E0F7105B`): on this Wi-Fi/BT combo module, calling WinRT
 /// `BluetoothLEAdvertisementPublisher::Stop()` mid-transfer triggers a BT/Wi-Fi
 /// coexistence stall that drops AWDL RX/TX within seconds. All other adapters
 /// (including unverified WCN7850 OEM boards) keep the default transfer yield.
 pub fn keep_ble_beacon_during_transfer(profile: &AdapterProfile, instance_id: &str) -> bool {
     profile.active
         && profile.chip == ChipKind::QcaWcn7850
-        && wcn7850_verified_subsys_id(instance_id).is_some()
+        && matches_prefix_id(instance_id, WCN7850_VERIFIED_SUBSYS_ID)
 }
 
 /// Whether `profile` is the BE211 (WH radio), not the AX211 that shares `8086:E440`.
@@ -627,7 +608,7 @@ pub fn builtin_profiles() -> Vec<AdapterProfile> {
             Some("be200"),
         ),
         // Intel 9000-series CNVi (Wireless-AC 9560, 8086:A370, iwmradio/):
-        // experimental concurrent Wi-Fi and AWDL, 8 KiB BAR0.
+        // experimental, AWDL monitor and inject only (on-demand), 8 KiB BAR0.
         pcie(
             "8086",
             "A370",
@@ -635,17 +616,6 @@ pub fn builtin_profiles() -> Vec<AdapterProfile> {
             "Wireless-AC 9560 (9000, experimental)",
             ChipKind::Iwm,
             AdapterCapabilities::IWM,
-            INTEL_PROVIDERS,
-            None,
-        ),
-        // The same generation as a PCIe card (#777): own firmware, same backend.
-        pcie(
-            "8086",
-            "2526",
-            "Intel",
-            "Wireless-AC 9260 (9000, experimental)",
-            ChipKind::Iwm,
-            AdapterCapabilities::IWM_9260,
             INTEL_PROVIDERS,
             None,
         ),
@@ -914,16 +884,16 @@ pub fn builtin_profiles() -> Vec<AdapterProfile> {
             plugin_id: None,
             plugin_launch: None,
         },
-        // Realtek RTL8851BU: AX 1SS combo, WLAN MI_02 only; MI_00 stays with
-        // Microsoft Bluetooth. Native 8851B BB/RF tables and calibration run
-        // through the Kestrel USB daemon; On-Demand only.
+        // Realtek RTL8812CU (USB 0BDA:C812, single-function Wi-Fi): Jaguar3 rtl8822c, 2T2R 11ac,
+        // WinUSB, on-demand only, conservative 40 MHz on 5 GHz (HT MCS7/40) until measured,
+        // no register BAR (1)
         AdapterProfile {
             vendor_id: "0BDA".to_string(),
-            device_id: "B851".to_string(),
+            device_id: "C812".to_string(),
             vendor_name: "Realtek".to_string(),
-            family_name: "RTL8851BU (USB, experimental)".to_string(),
-            chip: ChipKind::Rtl8851Usb,
-            capabilities: AdapterCapabilities::RTL8851_USB,
+            family_name: "RTL8812CU (USB, experimental)".to_string(),
+            chip: ChipKind::Rtl8812Usb,
+            capabilities: AdapterCapabilities::RTL8812_USB,
             bus: RadioBus::Usb,
             active: true,
             radio_family: None,
@@ -1009,7 +979,7 @@ pub fn classify_instance_id_with_plugins(
     plugin_profiles: &[AdapterProfile],
 ) -> Option<AdapterProfile> {
     if let Some((bus, vendor, device)) = parse_pnp_id(instance_id) {
-        if is_rtl_composite_non_wlan_function(instance_id) {
+        if is_rtl8821_non_wlan_function(instance_id) {
             return None;
         }
         if matches_prefix_id(instance_id, r"PCI\VEN_8086&DEV_51F0&SUBSYS_02448086") {
@@ -1046,7 +1016,7 @@ pub fn classify_instance_id_with_plugins(
             return Some(ax211_sc_profile());
         }
         if bus == RadioBus::Pci && vendor == "17CB" && device == "1107" {
-            if wcn7850_verified_subsys_id(instance_id).is_some() {
+            if matches_prefix_id(instance_id, WCN7850_VERIFIED_SUBSYS_ID) {
                 return builtin_profiles()
                     .into_iter()
                     .find(|p| p.chip == ChipKind::QcaWcn7850);
@@ -1263,6 +1233,16 @@ pub fn manual_models() -> Vec<ManualModel> {
             bus: RadioBus::Usb,
             vendor_name: "Realtek",
         },
+        ManualModel {
+            key: "rtl8812cu",
+            name: "Realtek RTL8812CU (USB, experimental)",
+            vendor_id: "0BDA",
+            chip: ChipKind::Rtl8812Usb,
+            capabilities: AdapterCapabilities::RTL8812_USB,
+            vendor_provider_patterns: REALTEK_PROVIDERS,
+            bus: RadioBus::Usb,
+            vendor_name: "Realtek",
+        },
     ]
 }
 
@@ -1284,11 +1264,8 @@ pub fn manual_profile(instance_or_hw_id: &str, model_key: &str) -> Option<Adapte
         return None;
     }
     if m.chip == ChipKind::QcaWcn7850
-        && (d != "1107" || wcn7850_verified_subsys_id(instance_or_hw_id).is_none())
+        && (d != "1107" || !matches_prefix_id(instance_or_hw_id, WCN7850_VERIFIED_SUBSYS_ID))
     {
-        return None;
-    }
-    if m.chip == ChipKind::Rtl8821Usb && d == "B851" {
         return None;
     }
     // An MT7925 or MT7927 picked as its MT7902 sibling still runs its own path (--mt7925 / --mt7927).
@@ -1382,7 +1359,7 @@ mod tests {
     }
 
     #[test]
-    fn iwm_9560_is_an_active_concurrent_profile() {
+    fn iwm_9560_is_an_active_on_demand_profile() {
         let id = r"PCI\VEN_8086&DEV_A370&SUBSYS_00348086&REV_10\3&11583659&0&A3";
         let p = match_active(id).expect("8086:A370 must be active");
         assert_eq!(p.hardware_id(), r"PCI\VEN_8086&DEV_A370");
@@ -1391,28 +1368,19 @@ mod tests {
         assert_eq!(p.bus, RadioBus::Pci);
         assert_eq!(p.chip, ChipKind::Iwm);
         assert_eq!(p.capabilities, AdapterCapabilities::IWM);
-        assert!(p.capabilities.supports_concurrent_wifi);
+        assert!(!p.capabilities.supports_concurrent_wifi);
         assert_eq!(p.capabilities.min_bar_bytes, 0x2000);
-        assert_eq!(effective_mode(NetMode::Concurrent, &p.capabilities), NetMode::Concurrent);
+        assert_eq!(effective_mode(NetMode::Concurrent, &p.capabilities), NetMode::OnDemand);
         assert!(is_vendor_provider_match(&p, "Intel"));
         assert!(!is_vendor_provider_match(&p, "winairdrop project"));
         assert!(match_active(r"pci\ven_8086&dev_a370").is_some());
         assert!(match_active(r"PCI\VEN_8086&DEV_A3700").is_none());
-
-        // The PCIe 9260 of the same generation takes the same backend (#777), but
-        // concurrent Wi-Fi is only verified on the 9560, so the 9260 stays on-demand.
-        let p = match_active(r"PCI\VEN_8086&DEV_2526&SUBSYS_40108086&REV_29\4&1").expect("8086:2526 must be active");
-        assert_eq!(p.family_name, "Wireless-AC 9260 (9000, experimental)");
-        assert_eq!((p.chip, p.capabilities.clone()), (ChipKind::Iwm, AdapterCapabilities::IWM_9260));
-        assert!(!p.capabilities.supports_concurrent_wifi);
-        assert_eq!(effective_mode(NetMode::Concurrent, &p.capabilities), NetMode::OnDemand);
-        assert!(match_active(r"PCI\VEN_8086&DEV_25260").is_none());
     }
 
     #[test]
-    fn catalog_has_46_active_unique_valid_profiles() {
+    fn catalog_has_45_active_unique_valid_profiles() {
         let profiles = builtin_profiles();
-        assert_eq!(profiles.len(), 46);
+        assert_eq!(profiles.len(), 45);
         assert!(profiles.iter().all(|p| p.active));
 
         let mut seen = HashSet::new();
@@ -1698,28 +1666,21 @@ mod tests {
         assert_eq!(c811.capabilities, AdapterCapabilities::RTL8821_USB);
         assert_eq!(c811.bus, RadioBus::Usb);
         assert!(match_active(r"USB\VID_0BDA&PID_C8110\1").is_none());
-    }
 
-    #[test]
-    fn rtl8851bu_profile_owns_only_the_wlan_function() {
-        let id = r"USB\VID_0BDA&PID_B851&MI_02\7&14814B67&0&0002";
-        let p = match_active(id).expect("B851 MI_02 must be active");
-        assert_eq!(p.vendor_id, "0BDA");
-        assert_eq!(p.device_id, "B851");
-        assert_eq!(p.chip, ChipKind::Rtl8851Usb);
-        assert_eq!(p.bus, RadioBus::Usb);
-        assert_eq!(p.capabilities, AdapterCapabilities::RTL8851_USB);
-        assert_eq!(p.proxy_inf_name, "nekodrop_winusb.inf");
-        assert!(match_active(r"USB\VID_0BDA&PID_B851&MI_00\7&14814B67&0&0000").is_none());
-        assert!(match_active(r"USB\VID_0BDA&PID_B851&MI_01\7&14814B67&0&0001").is_none());
-        assert!(manual_profile(id, "rtl8821cu").is_none());
-        assert!(manual_profile(id, "rtl8811cu").is_none());
+        // RTL8812CU (0BDA:C812): the Jaguar3 rtl8822c radio as a single-interface USB device.
+        let c812 = match_active(r"USB\VID_0BDA&PID_C812\123456").unwrap();
+        assert_eq!(c812.device_id, "C812");
+        assert_eq!(c812.family_name, "RTL8812CU (USB, experimental)");
+        assert_eq!(c812.chip, ChipKind::Rtl8812Usb);
+        assert_eq!(c812.capabilities, AdapterCapabilities::RTL8812_USB);
+        assert_eq!(c812.bus, RadioBus::Usb);
+        assert!(match_active(r"USB\VID_0BDA&PID_C8120\1").is_none());
     }
 
     #[test]
     fn manual_models_and_rules_match_csharp() {
         let models = manual_models();
-        assert_eq!(models.len(), 16);
+        assert_eq!(models.len(), 17);
         let keys: HashSet<_> = models.iter().map(|m| m.key).collect();
         assert_eq!(keys.len(), models.len(), "duplicate manual model keys");
 
@@ -1789,6 +1750,10 @@ mod tests {
         assert_eq!(m8811.chip, ChipKind::Rtl8821Usb);
         assert_eq!(m8811.capabilities, AdapterCapabilities::RTL8821_USB);
         assert_eq!(m8811.bus, RadioBus::Usb);
+        let m8812 = manual_profile(r"USB\VID_0BDA&PID_C812", "rtl8812cu").unwrap();
+        assert_eq!(m8812.chip, ChipKind::Rtl8812Usb);
+        assert_eq!(m8812.capabilities, AdapterCapabilities::RTL8812_USB);
+        assert_eq!(m8812.bus, RadioBus::Usb);
         assert!(manual_profile(r"PCI\VEN_2357&DEV_0150", "rtl8832cu").is_none());
         assert!(manual_profile(r"USB\VID_2357&PID_0150", "rtl8852ce").is_none());
         assert!(manual_profile(r"PCI\VEN_10EC&DEV_C852", "qu").is_none());
@@ -1846,38 +1811,6 @@ mod tests {
             &intel,
             r"PCI\VEN_8086&DEV_272B&SUBSYS_00F48086\4&1"
         ));
-    }
-
-    #[test]
-    fn qca_wcn7850_accepts_1eac8000_and_rejects_near_misses() {
-        let first = match_active(r"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B&REV_01\4&1").unwrap();
-        for id in [
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC&REV_01\4&1",
-            r"pci\ven_17cb&dev_1107&subsys_80001eac&rev_01\4&1",
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC",
-        ] {
-            let p = match_active(id).unwrap_or_else(|| panic!("{id} must be active"));
-            assert_eq!(p, first, "{id} must use the same WCN7850 profile");
-            assert!(manual_profile(id, "wcn7850").is_some(), "{id}");
-            assert!(keep_ble_beacon_during_transfer(&p, id), "{id}");
-            // Each board is reported under its own subsystem ID, never the other one's.
-            assert_eq!(
-                wcn7850_verified_subsys_id(id),
-                Some(r"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC"),
-                "{id}"
-            );
-        }
-        for other in [
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01\4&1",
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_1EAC8000&REV_01\4&1",
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_8000105B&REV_01\4&1",
-            r"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC0&REV_01\4&1",
-            r"PCI\VEN_17CB&DEV_1103&SUBSYS_80001EAC&REV_01\4&1",
-        ] {
-            assert!(match_active(other).is_none(), "{other} must stay on its own driver");
-            assert!(manual_profile(other, "wcn7850").is_none(), "{other}");
-            assert!(wcn7850_verified_subsys_id(other).is_none(), "{other}");
-        }
     }
 
     #[test]

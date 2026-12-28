@@ -194,7 +194,8 @@ fn adapters(map: &HashMap<String, u32>) -> Value {
         if class == "USBDevice"
             && !matches!(
                 id.split("&REV_").next(),
-                Some(r"USB\VID_2357&PID_0150" | r"USB\VID_0BDA&PID_C820&MI_02" | r"USB\VID_0BDA&PID_C811")
+                Some(r"USB\VID_2357&PID_0150" | r"USB\VID_0BDA&PID_C820&MI_02" | r"USB\VID_0BDA&PID_C811"
+            | r"USB\VID_0BDA&PID_C812")
             )
             && !(id.starts_with(r"USB\VID_0BDA&PID_C820&REV_") && id.ends_with("&MI_02"))
         {

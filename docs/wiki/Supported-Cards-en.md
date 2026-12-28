@@ -18,7 +18,7 @@ For what "Concurrent" and "On demand" mean, see [Modes](Modes-Concurrent-vs-On-D
 - **On demand**: Windows keeps Wi-Fi as usual; nekodrop borrows the card only while AirDrop is in use, and Wi-Fi drops while it does.
 
 <!-- cards:begin -->
-[Adapter status & evidence](https://nekodrop.studiozhe.com/cards/?lang=en) · 2026-12-26 · [Race](https://nekodrop.studiozhe.com/race/)
+[Adapter status & evidence](https://nekodrop.studiozhe.com/cards/?lang=en) · 2026-12-27 · [Race](https://nekodrop.studiozhe.com/race/)
 
 Built-in: Diamond = stable concurrent with 20+ MB/s both ways; Platinum = stable concurrent and restore; Gold = stable on demand and restore; Silver = two-way but limited; Bronze = awaiting two-way tests. Work in progress is not shipped.
 
@@ -55,19 +55,17 @@ TX / RX: best concurrent AirDrop race averages, not peaks. Unsupported examples 
 | Realtek RTL8821CE | 10EC:C821 | On demand | Silver | Two-way Mac transfer confirmed on 3.5.0 Stable. [#565](https://github.com/zheznanohana/nekodrop/issues/565) |
 | Realtek RTL8832CU / RTL8852CU · USB | 2357:0150 | On demand · USB | Gold | TP-Link, 200 MB both ways. [#531](https://github.com/zheznanohana/nekodrop/issues/531) |
 | Realtek RTL8821CU · USB | 0BDA:C820 · MI_02 | On demand · USB | Silver | MI_02 only. Disable onboard MI_00 Bluetooth and use an external BLE adapter with peripheral support. [#525](https://github.com/zheznanohana/nekodrop/issues/525) [#599](https://github.com/zheznanohana/nekodrop/issues/599) |
-| Realtek RTL8851BU · USB | 0BDA:B851 · MI_02 | On demand · USB | Gold | On demand only. Two-way 1 GB AirDrop measured (PC→iPhone 4.6 MiB/s, iPhone→PC 7.5 MiB/s) and built-in Bluetooth keeps working. On the v3.7.2 release, 3/3 idle hand-backs rejoined the previous Wi-Fi in 16.2–22.2 s; not auto-rejoining when Windows was not on Wi‑Fi is by design. Host-side tuning has no further gain. The old ~5 min wait was a test netsh query issued during hand-back; the service finished in ~2 s, and the probe is fixed. Normal use is unaffected. See RTL8851BU.md. [#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779) |
 | Realtek RTL8811CU · USB | 0BDA:C811 | On demand · USB | Silver | Wi-Fi only. Photos tested both ways; retest large files. [#614](https://github.com/zheznanohana/nekodrop/issues/614) |
-| Intel AC 9560 · Jefferson Peak | 8086:A370 | Concurrent / On demand 🧪 | Platinum | A370 only. On v3.7.3 at router channel 149, concurrent mode moved the same 1.28 GB file both ways (iPad→PC 34.8 MiB/s, PC→iPad 21.8 MiB/s) with Wi‑Fi connected throughout (12–13 ms ping); switching back restored Wi‑Fi in ~21 s with working Internet (90 s idle on-demand hand-back rejoined in ~15 s). v3.8.1 Preview adds cross-channel operation, tested both ways with a 628 MB file on Wi-Fi channel 40 and AirDrop channel 44. [#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815) |
-| Intel AC 9260 · Thunder Peak | 8086:2526 | On demand | Bronze | Experimental on-demand, shares the 9560 (A370) backend with the official 9260 firmware. [#777](https://github.com/zheznanohana/nekodrop/issues/777) |
+| Realtek RTL8812CU · USB | 0BDA:C812 | On demand · USB | Bronze | Jaguar3 rtl8822c, Wi-Fi only. Built in; awaiting two-way hardware tests.  |
+| Intel AC 9560 · Jefferson Peak | 8086:A370 | On demand | Silver | Experimental on-demand, community two-way results, A370 only. [#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) |
 | Qualcomm WCN7850 · FastConnect 7800 | 17CB:1107 · E0F7105B | On demand | Silver | Automatic takeover restricted to verified E0F7105B (BDF: bus=pci,vendor=17cb,device=1107,subsystem-vendor=105b,subsystem-device=e0f7,qmi-chip-id=2,qmi-board-id=255); one-PC two-way (23.1 MiB/s RX / 30.8 MiB/s TX) and qcwlan restore. [#670](https://github.com/zheznanohana/nekodrop/issues/670) |
-| Qualcomm WCN7850 · FastConnect 7800 | 17CB:1107 · 80001EAC | On demand | Silver | One-PC test: small files both ways with an iPhone (channel 44) and qcwlan restore. Large files and long sessions are untested. [#743](https://github.com/zheznanohana/nekodrop/issues/743) |
 | Qualcomm WCN7850 · other boards | 17CB:1107 | On demand | In progress | Unverified OEM subsystems are not taken over automatically (qcwlan stays in place; generic BDF fallback refused). Needs exact BDF and restore tests. [#670](https://github.com/zheznanohana/nekodrop/issues/670) |
 | Intel BE213 | 8086:E340 · 03148086 | Concurrent / On demand 🧪 | In progress | Only 03148086 tested on a community branch. Not merged. [#654](https://github.com/zheznanohana/nekodrop/issues/654) |
 | Realtek ASUS USB-AC58 / RTL8812BU | 0B05:19AA | On demand · USB | In progress | Draft; needs a build and hardware tests. [#574](https://github.com/zheznanohana/nekodrop/issues/574) |
 | AIC AIC8800D80 · USB | A69C:8D81 · MI_02 | On demand · USB | In progress | RX observed. Needs over-air TX confirmation on another device. [#630](https://github.com/zheznanohana/nekodrop/issues/630) |
 | Intel AX211 · 4D40 | 8086:4D40 | — | Not supported | 00948086 is a candidate, not an A840 match. Testers wanted. [#655](https://github.com/zheznanohana/nekodrop/issues/655) |
 | Intel AC 3165 · LAN | 8086:3165 | LAN | Not supported | LAN sharing only, no AWDL. [#494](https://github.com/zheznanohana/nekodrop/issues/494) |
-| Intel AC 9560 · 8th/9th gen | 8086:9DF0 | — | Not supported | Legacy platforms, not Qu/QuZ.  |
+| Intel AC 9260 / AC 9560 · legacy | 8086:2526 8086:9DF0 | — | Not supported | Legacy platforms, not Qu/QuZ.  |
 | Intel BE211 · Lunar Lake WH | 8086:A840 | — | Not supported | Unported WH combination, not Panther Lake E440.  |
 | Realtek RTL8851BE / RTL8852AE | 10EC:B851 10EC:8852 10EC:A85A | — | Not supported | Not the supported 8852BE / CE. [#624](https://github.com/zheznanohana/nekodrop/issues/624) |
 | MediaTek MT7663 / MT7615 | 14C3:7663 14C3:7615 | — | Not supported | No matching backend yet.  |

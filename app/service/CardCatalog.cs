@@ -107,9 +107,7 @@ public static class CardCatalog
     static readonly AdapterCapabilities Be211Caps = new(true, true, true, 0x2000, SupportsHotMacRotation: false);
     /* Intel 9000-series (Wireless-AC 9560, 8086:A370): monitor and inject only (on-demand),
      * 8 KiB BAR0, 802.11ac (no HE80). */
-    static readonly AdapterCapabilities IwmCaps = new(true, false, false, 0x2000, SupportsHotMacRotation: false);
-    /// <summary>The 9260 stays on demand: Wi-Fi beside AirDrop is only known to work on the 9560.</summary>
-    static readonly AdapterCapabilities Iwm9260Caps = IwmCaps with { SupportsConcurrentWifi = false };
+    static readonly AdapterCapabilities IwmCaps = new(false, false, false, 0x2000, SupportsHotMacRotation: false);
 
     /* The card completes no frame that waits for an acknowledgement on 2.4 GHz
      * (mtradio's --test-kinds), and a station's every frame does: 5 GHz only.
@@ -132,7 +130,9 @@ public static class CardCatalog
     /* RTL8821CU (USB, Jaguar2 C8821C): the same devourer radio over WinUSB, monitor/inject only,
      * 1T1R, no HE80; WinUSB maps no register BAR. */
     static readonly AdapterCapabilities Rtl8821UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
-    static readonly AdapterCapabilities Rtl8851UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
+    /* RTL8812CU (USB, Jaguar3 rtl8822c): the same devourer radio over WinUSB, monitor/inject
+     * only, 2T2R, no measured throughput config yet; WinUSB maps no register BAR. */
+    static readonly AdapterCapabilities Rtl8812UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
     static readonly string[] MediaTekProviders = ["MediaTek"];
     /* Same Connac2 / mt7921 family as MT7902: 2.4 GHz ACKed TX is unverified on
      * MT7922, so Concurrent Wi-Fi stays 5 GHz only. MT7921 (7961 / RZ608) runs
@@ -180,11 +180,8 @@ public static class CardCatalog
         new AdapterProfile("8086", "272B", "Intel", "BE200 (experimental)", ChipKind.Iwx, Be200Caps,
             ProxyInf, ProxyService, ProxyProvider, IntelProviders, Active: true, RadioFamily: "be200"),
         // Built-in Intel 9000-series Wireless-AC 9560 (iwmradio/, nekodrop-radio-iwm.exe):
-        // experimental, AWDL beside a station on the same channel, 8 KiB BAR0.
+        // experimental, AWDL monitor and inject only (on-demand), 8 KiB BAR0.
         new AdapterProfile("8086", "A370", "Intel", "Wireless-AC 9560 (9000, experimental)", ChipKind.Iwm, IwmCaps,
-            ProxyInf, ProxyService, ProxyProvider, IntelProviders, Active: true),
-        // The same generation as a PCIe card (#777): own firmware, same backend.
-        new AdapterProfile("8086", "2526", "Intel", "Wireless-AC 9260 (9000, experimental)", ChipKind.Iwm, Iwm9260Caps,
             ProxyInf, ProxyService, ProxyProvider, IntelProviders, Active: true),
         // Built-in on-demand backend (winawdl's devourer, nekodrop-radio-rtl.exe):
         // monitor and inject only (no station, so Concurrent runs OnDemand), and
@@ -268,9 +265,10 @@ public static class CardCatalog
         // WinUSB, on-demand only, 40 MHz on 5 GHz (HT MCS7/40) / 20 MHz on 2.4 GHz, no register BAR.
         new AdapterProfile("0BDA", "C811", "Realtek", "RTL8811CU (USB, experimental)", ChipKind.Rtl8821Usb, Rtl8821UsbCaps,
             UsbProxyInf, UsbProxyService, ProxyProvider, ["Realtek"], Active: true) { Bus = UsbBus },
-        // Realtek RTL8851BU: native AX 1SS 8851B BB/RF over the Kestrel USB radio;
-        // WLAN MI_02 only, MI_00 Bluetooth stays with Windows, on demand.
-        new AdapterProfile("0BDA", "B851", "Realtek", "RTL8851BU (USB, experimental)", ChipKind.Rtl8851Usb, Rtl8851UsbCaps,
+        // Realtek RTL8812CU (USB 0BDA:C812, single Wi-Fi interface): Jaguar3 rtl8822c, 2T2R 11ac, on the
+        // same devourer radio over WinUSB (nekodrop-radio-rtl.exe --usb 0bda:c812). On demand only,
+        // conservative 40 MHz HT MCS7/40 on 5 GHz (20 MHz on 2.4 GHz), no register BAR; experimental.
+        new AdapterProfile("0BDA", "C812", "Realtek", "RTL8812CU (USB, experimental)", ChipKind.Rtl8812Usb, Rtl8812UsbCaps,
             UsbProxyInf, UsbProxyService, ProxyProvider, ["Realtek"], Active: true) { Bus = UsbBus },
     ];
 
@@ -329,14 +327,7 @@ public static class CardCatalog
 
     const string Ax201SofHrId = @"PCI\VEN_8086&DEV_7AF0&SUBSYS_00748086";
     const string Ax201SofHr7A70Id = @"PCI\VEN_8086&DEV_7A70&SUBSYS_00748086";
-    internal static readonly string[] Wcn7850VerifiedSubsysIds =
-    [
-        @"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B",
-        @"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC",
-    ];
-    /// <summary>The listed WCN7850 board ID <paramref name="instanceId"/> belongs to, or null.</summary>
-    internal static string? Wcn7850VerifiedSubsysId(string instanceId) =>
-        Array.Find(Wcn7850VerifiedSubsysIds, id => MatchesPrefixId(instanceId, id));
+    internal const string Wcn7850VerifiedSubsysId = @"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B";
     internal static readonly AdapterProfile Wcn7850Unverified = new("17CB", "1107", "Qualcomm",
         "WCN7850 (unsupported OEM board; keep qcwlan)", ChipKind.QcaWcn7850, QcaWcn7850Caps,
         ProxyInf, ProxyService, ProxyProvider, ["Qualcomm"], Active: false);
@@ -350,15 +341,12 @@ public static class CardCatalog
         instanceId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
         (instanceId.Length == prefix.Length || instanceId[prefix.Length] is '&' or '\\');
 
-    /// <summary>Composite Realtek C820/B851 expose WLAN on MI_02; every other
-    /// function, including MI_00 Bluetooth, must not be classified as Wi-Fi.</summary>
-    static bool IsRealtekCompositeNonWlanFunction(string instanceId)
+    /// <summary>0BDA:C820 is composite: &amp;MI_02 is its WLAN function; MI_00 is
+    /// Bluetooth and any other interface must not be classified as the Wi-Fi card.</summary>
+    static bool IsRtl8821NonWlanFunction(string instanceId)
     {
-        string? prefix = instanceId.StartsWith("USB\\VID_0BDA&PID_C820&MI_", StringComparison.OrdinalIgnoreCase)
-            ? "USB\\VID_0BDA&PID_C820&MI_"
-            : instanceId.StartsWith("USB\\VID_0BDA&PID_B851&MI_", StringComparison.OrdinalIgnoreCase)
-                ? "USB\\VID_0BDA&PID_B851&MI_" : null;
-        if (prefix is null) return false;
+        const string prefix = "USB\\VID_0BDA&PID_C820&MI_";
+        if (!instanceId.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return false;
         var rest = instanceId.Substring(prefix.Length);
         var cut = rest.IndexOfAny(['&', '\\']);
         var functionId = cut >= 0 ? rest[..cut] : rest;
@@ -397,7 +385,7 @@ public static class CardCatalog
     {
         if (TryParseBusId(instanceId, out var bus, out var vendor, out var device))
         {
-            if (IsRealtekCompositeNonWlanFunction(instanceId)) return null;
+            if (IsRtl8821NonWlanFunction(instanceId)) return null;
             if (MatchesPrefixId(instanceId, @"PCI\VEN_8086&DEV_51F0&SUBSYS_02448086"))
                 return Intel("51F0", "AX101 (experimental)");
             if (MatchesPrefixId(instanceId, Ax201SofHrId)) return Ax201SofHr;
@@ -412,7 +400,7 @@ public static class CardCatalog
             if (MatchesPrefixId(instanceId, @"PCI\VEN_8086&DEV_E440&SUBSYS_00948086")) return Ax211Sc;
             if (bus == PciBus && vendor == "17CB" && device == "1107")
             {
-                return Wcn7850VerifiedSubsysId(instanceId) is not null
+                return MatchesPrefixId(instanceId, Wcn7850VerifiedSubsysId)
                     ? AllProfiles.First(profile => profile.Chip == ChipKind.QcaWcn7850)
                     : Wcn7850Unverified;
             }
@@ -511,6 +499,8 @@ public static class CardCatalog
             { Bus = UsbBus, VendorName = "Realtek" },
         new("rtl8811cu", "Realtek RTL8811CU (USB, experimental)", "0BDA", ChipKind.Rtl8821Usb, Rtl8821UsbCaps, ["Realtek"])
             { Bus = UsbBus, VendorName = "Realtek" },
+        new("rtl8812cu", "Realtek RTL8812CU (USB, experimental)", "0BDA", ChipKind.Rtl8812Usb, Rtl8812UsbCaps, ["Realtek"])
+            { Bus = UsbBus, VendorName = "Realtek" },
     ];
 
     /// <summary>
@@ -524,11 +514,7 @@ public static class CardCatalog
         if (m is null || m.Bus != bus || m.VendorId != v || (m.Key == "mt7925" && d is not ("7925" or "0717"))) return null;
         if (m.Key == "mt7927" && d is not ("7927" or "6639" or "0738")) return null;
         if (m.Chip == ChipKind.Rtw89 && d is not ("8922" or "892B")) return null;
-        if (m.Chip == ChipKind.QcaWcn7850 && (d != "1107" || Wcn7850VerifiedSubsysId(instanceOrHardwareId) is null)) return null;
-        // RTL8851BU is an rtw89-family AX combo die, not a Jaguar2 C8821C.
-        // Keep manual overrides from starting the 88xx radio beside its live
-        // MI_00 Bluetooth function.
-        if (m.Chip == ChipKind.Rtl8821Usb && d == "B851") return null;
+        if (m.Chip == ChipKind.QcaWcn7850 && (d != "1107" || !MatchesPrefixId(instanceOrHardwareId, Wcn7850VerifiedSubsysId))) return null;
         // An MT7925 or MT7927 picked as its MT7902 sibling still runs its own path (same daemon, --mt7925 / --mt7927).
         var chip = m.Chip == ChipKind.Mt7902 && d is "7925" or "0717" ? ChipKind.Mt7925
                  : m.Chip == ChipKind.Mt7902 && d is "7927" or "6639" or "0738" ? ChipKind.Mt7927 : m.Chip;
@@ -578,7 +564,6 @@ public static class CardCatalog
             (ChipKind.Rtl8821, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
             (ChipKind.Rtl8852Usb, new() { Stop = RadioStop.ExitsOnPipeClose }),
             (ChipKind.Rtl8821Usb, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
-            (ChipKind.Rtl8851Usb, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
             (ChipKind.Rtw89, new() { Stop = RadioStop.QuitCheckExit }),
             (ChipKind.Mt7902, new() { Stop = RadioStop.Quit, SlowScan = true, SingleStream = true }),
             (ChipKind.Mt7925, new() { Stop = RadioStop.Quit, SlowScan = true, PanelHints = true, RestoreDriverOnFailedStart = true, PassiveChannelFallback = false,
@@ -602,10 +587,10 @@ public static class CardCatalog
         // RTL8852CE, RTL8852BE (B852/B85B), RTL8922AE (8922/892B), RTL8821CE (C821),
         // MT7902, MT7925 and its RZ717 ID (#195), five MT7922/MT7921/MT7920 IDs,
         // three MT7927 IDs, Qualcomm WCN7850 (17CB:1107), the RTL8832CU USB adapter
-        // and the RTL8821CU and RTL8811CU USB adapters: 44 active profiles.
+        // and the RTL8821CU, RTL8811CU and RTL8812CU USB adapters: 45 active profiles.
         string[] intel = ["43F0", "A0F0", "02F0", "06F0", "34F0", "3DF0", "4DF0",
                           "2723", "2725", "7A70", "7AF0", "51F0", "51F1", "54F0", "7F70", "7740", "A840", "7E40", "E440"];
-        Check(ActiveProfiles.Count == intel.Length + 25, $"{ActiveProfiles.Count} active profiles, expected {intel.Length + 25}");
+        Check(ActiveProfiles.Count == intel.Length + 26, $"{ActiveProfiles.Count} active profiles, expected {intel.Length + 26}");
         Check(AllProfiles.Count == ActiveProfiles.Count, $"{AllProfiles.Count} total profiles, expected {ActiveProfiles.Count}");
         foreach (var dev in intel)
         {
@@ -925,12 +910,6 @@ public static class CardCatalog
         }
         Check(ManualProfile(@"PCI\VEN_17CB&DEV_1107&SUBSYS_E0F7105B", "wcn7850") is { Chip: ChipKind.QcaWcn7850, RadioFamily: null },
               "manual wcn7850 verified board profile");
-        const string qca1Eac = @"PCI\VEN_17CB&DEV_1107&SUBSYS_80001EAC";
-        Check(qca is not null && MatchActive(qca1Eac + @"&REV_01\4&1") == qca, "17CB:1107 board 80001EAC not taken");
-        Check(ManualProfile(qca1Eac, "wcn7850") is { Chip: ChipKind.QcaWcn7850, RadioFamily: null },
-              "manual wcn7850 board 80001EAC profile");
-        Check(Wcn7850VerifiedSubsysId(qca1Eac + @"&REV_01\4&1") == qca1Eac, "80001EAC must keep its own binding ID");
-        Check(MatchActive(@"PCI\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01\4&1") is null, "sibling board 80011EAC must not be taken");
         Check(ManualProfile(@"PCI\VEN_17CB&DEV_1107", "wcn7850") is null,
               "manual wcn7850 rejects bare 17CB:1107 without verified subsystem");
         Check(ManualProfile(@"PCI\VEN_17CB&DEV_1107&SUBSYS_12341028", "wcn7850") is null,
@@ -1045,20 +1024,6 @@ public static class CardCatalog
                              "--retries", "62"),
                   "RTL8821CU ch 6 high-throughput stays 20 MHz");
         }
-        var rtl8851 = MatchActive(@"USB\VID_0BDA&PID_B851&MI_02\7&14814B67&0&0002");
-        Check(rtl8851 is { Bus: UsbBus, Chip: ChipKind.Rtl8851Usb, VendorName: "Realtek",
-                           FamilyName: "RTL8851BU (USB, experimental)", HardwareId: "USB\\VID_0BDA&PID_B851" } &&
-              rtl8851.Capabilities == Rtl8851UsbCaps && rtl8851.ProxyInfName == "nekodrop_winusb.inf" &&
-              rtl8851.ProxyService == "WinUSB", "RTL8851BU MI_02 profile");
-        Check(SupportedOptions(rtl8851!) == RadioOptions.HighThroughput &&
-              EffectiveMode(NetMode.Concurrent, rtl8851!.Capabilities) == NetMode.OnDemand,
-              "RTL8851BU options/mode");
-        Check(MatchActive(@"USB\VID_0BDA&PID_B851&MI_00\7&14814B67&0&0000") is null &&
-              MatchActive(@"USB\VID_0BDA&PID_B851&MI_01\7&14814B67&0&0001") is null,
-              "RTL8851BU Bluetooth/non-WLAN function classified as Wi-Fi");
-        Check(ManualProfile(@"USB\VID_0BDA&PID_B851&MI_02", "rtl8821cu") is null &&
-              ManualProfile(@"USB\VID_0BDA&PID_B851&MI_02", "rtl8811cu") is null,
-              "RTL8851BU routed to legacy Jaguar2 manual model");
         var m8821 = ManualProfile(@"USB\VID_0BDA&PID_C820&MI_02", "rtl8821cu");
         Check(m8821 is { Bus: UsbBus, Chip: ChipKind.Rtl8821Usb, RadioFamily: null, VendorName: "Realtek" } &&
               m8821.HardwareId == "USB\\VID_0BDA&PID_C820" && m8821.ProxyInfName == "nekodrop_winusb.inf" &&
@@ -1070,16 +1035,26 @@ public static class CardCatalog
         Check(ManualProfile(@"USB\VID_0BDA&PID_C820", "rtl8821cu") is { Chip: ChipKind.Rtl8821Usb }, "manual rtl8821cu bare hardware ID");
         Check(ManualProfile(@"USB\VID_2357&PID_0150", "rtl8821cu") is null, "another vendor's USB adapter accepted for rtl8821cu");
         Check(ManualProfile(@"PCI\VEN_0BDA&DEV_C820", "rtl8821cu") is null, "a PCI ID accepted for the rtl8821cu USB model");
-        Check(ManualProfile(@"USB\VID_0BDA&PID_B851&MI_02", "rtl8821cu") is null,
-              "RTL8851BU accepted by the manual rtl8821cu model");
         var rtl8811 = MatchActive(@"USB\VID_0BDA&PID_C811\123456");
         Check(rtl8811 is { Bus: UsbBus, Chip: ChipKind.Rtl8821Usb, DeviceId: "C811" }, "0BDA:C811 is not active");
         Check(ManualProfile(@"USB\VID_0BDA&PID_C811", "rtl8811cu") is { Chip: ChipKind.Rtl8821Usb }, "manual rtl8811cu profile");
-        Check(ManualProfile(@"USB\VID_0BDA&PID_B851&MI_02", "rtl8811cu") is null,
-              "RTL8851BU accepted by the manual rtl8811cu model");
-        Check(MatchActive(@"USB\VID_0BDA&PID_B851&MI_02") is { Chip: ChipKind.Rtl8851Usb } &&
-              MatchActive(@"USB\VID_0BDA&PID_B851&MI_00") is null,
-              "RTL8851BU bare hardware IDs: only MI_02 is the Wi-Fi function");
+
+        // Built-in Realtek RTL8812CU (USB 0BDA:C812, single-function Wi-Fi): Jaguar3 rtl8822c on
+        // the same devourer radio over WinUSB, on demand only, conservative 40 MHz on 5 GHz.
+        var rtl8812 = MatchActive(@"USB\VID_0BDA&PID_C812\123456");
+        Check(rtl8812 is { Bus: UsbBus, Chip: ChipKind.Rtl8812Usb, DeviceId: "C812" }, "0BDA:C812 is not active");
+        Check(MatchActive(@"USB\VID_0BDA&PID_C8120\1") is null, "5-digit PID C8120 matched as RTL8812CU");
+        Check(ManualProfile(@"USB\VID_0BDA&PID_C812", "rtl8812cu") is { Chip: ChipKind.Rtl8812Usb, Capabilities: var m8812Caps } &&
+              m8812Caps.MinBarBytes == 0, "manual rtl8812cu profile");
+        Check(SupportedOptions(rtl8812!) == RadioOptions.None, "0BDA:C812 supported options");
+        Check(SameLaunch(BuildRadioLaunch(rtl8812!, 6, "", null, false, false),
+                         "nekodrop-radio-rtl.exe", "6", "--width", "20", "--usb", "0bda:c812"),
+              "RTL8812CU ch 6 launch args");
+        Check(SameLaunch(BuildRadioLaunch(rtl8812!, 149, "", null, false, false),
+                         "nekodrop-radio-rtl.exe", "149", "--width", "40", "--usb", "0bda:c812",
+                         "--data-rate", "MCS7/40"),
+              "RTL8812CU ch 149 launch args");
+        Check(ManualProfile(@"PCI\VEN_0BDA&DEV_C812", "rtl8812cu") is null, "a PCI ID accepted for the rtl8812cu USB model");
 
         // Built-in MediaTek MT7902: active, Mt76 backend, Concurrent kept; the station
         // config and the country go to the radio, no Intel option does.
@@ -1415,22 +1390,19 @@ public static class CardCatalog
                   "manual be200 on another device never takes --he80");
         }
 
-        // Built-in Intel 9560 (8086:A370, 9000-series): experimental, with concurrent Wi-Fi.
-        Check(MatchActive(@"PCI\VEN_8086&DEV_2526&SUBSYS_40108086&REV_29\4&1") is { Active: true, Chip: ChipKind.Iwm, FamilyName: "Wireless-AC 9260 (9000, experimental)" },
-              "8086:2526 active profile");
+        // Built-in Intel 9560 (8086:A370, 9000-series): experimental, on-demand only.
         const string iwmId = @"PCI\VEN_8086&DEV_A370&SUBSYS_00348086&REV_10\3&11583659&0&A3";
         var iwm = MatchActive(iwmId);
         Check(iwm is { Active: true, Chip: ChipKind.Iwm, VendorName: "Intel", FamilyName: "Wireless-AC 9560 (9000, experimental)" },
               "8086:A370 active profile");
         if (iwm is not null)
         {
-            Check(iwm.Capabilities == IwmCaps && iwm.Capabilities.SupportsConcurrentWifi && iwm.Capabilities.MinBarBytes == 0x2000,
+            Check(iwm.Capabilities == IwmCaps && !iwm.Capabilities.SupportsConcurrentWifi && iwm.Capabilities.MinBarBytes == 0x2000,
                   "8086:A370 capabilities");
-            Check(EffectiveMode(NetMode.Concurrent, iwm.Capabilities) == NetMode.Concurrent, "8086:A370 Concurrent mode");
-            Check(EffectiveMode(NetMode.Concurrent, Iwm9260Caps) == NetMode.OnDemand, "8086:2526 Concurrent not forced to OnDemand");
+            Check(EffectiveMode(NetMode.Concurrent, iwm.Capabilities) == NetMode.OnDemand, "8086:A370 Concurrent not forced to OnDemand");
             Check(SupportedOptions(iwm) == RadioOptions.None, "8086:A370 supported options");
             Check(SameLaunch(BuildRadioLaunch(iwm, 44, "US", @"C:\run\sta.conf", true, true, true, true, true),
-                             "nekodrop-radio-iwm.exe", "44", "--width", "80", "--country", "US", "--sta-config", @"C:\run\sta.conf"),
+                             "nekodrop-radio-iwm.exe", "44", "--width", "80", "--country", "US"),
                   "8086:A370 ch 44 US launch args");
             Check(SameLaunch(BuildRadioLaunch(iwm, 6, "ZZ", null, true, false),
                              "nekodrop-radio-iwm.exe", "6", "--width", "20"),

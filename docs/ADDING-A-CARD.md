@@ -44,7 +44,7 @@ The Rust service selects a profile and constructs the daemon launch in [radio_ba
 | Realtek | `Rtl8821` | `nekodrop-radio-rtl.exe` (winawdl / devourer) | RTL8821CE | no: on demand, 1T1R |
 | Realtek | `Rtw89` | `nekodrop-radio-rtw89.exe` (`rtw89radio/`) | RTL8922AE / VS | no: on demand |
 | MediaTek | MT7927 | mtradio | MT7927 / RZ738 | on demand |
-| Realtek | USB / PCIe | devourer | RTL8832CU / 8821CU / 8811CU / 8822CE | on demand |
+| Realtek | USB / PCIe | devourer | RTL8832CU / 8821CU / 8811CU / 8812CU / 8822CE | on demand |
 
 ## Checklist / 步骤
 

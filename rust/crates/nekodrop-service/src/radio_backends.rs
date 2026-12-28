@@ -51,7 +51,7 @@ pub const fn vendor_of(chip: ChipKind) -> Option<RadioVendor> {
     match chip {
         ChipKind::Iwx | ChipKind::Iwm => Some(RadioVendor::Intel),
         ChipKind::Rtl8852 | ChipKind::Rtl8821 | ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb
-        | ChipKind::Rtl8851Usb | ChipKind::Rtw89 => {
+        | ChipKind::Rtl8812Usb | ChipKind::Rtw89 => {
             Some(RadioVendor::Realtek)
         }
         ChipKind::Mt7902 | ChipKind::Mt7925 | ChipKind::Mt792x | ChipKind::Mt7927 => {
@@ -190,15 +190,6 @@ pub struct ChipTraits {
     pub finish_scan_before_stop: bool,
     /// Radio receives one spatial stream, so `awdld` must not announce two (MT7902, #354).
     pub single_stream: bool,
-    /// The chip cannot decode LDPC, so `awdld` must not announce it (RTL8821C, #694).
-    pub no_rx_ldpc: bool,
-    /// Do not let `awdld` rotate the local radio MAC after unanswered unicast
-    /// probes. RTL8851BU is on-demand-only, and its radio daemon keeps the
-    /// previously advertised MAC until explicitly restarted.
-    pub disable_awdl_black_hole_rotation: bool,
-    /// The radio sits on one channel, so Wi-Fi beside AirDrop only works while the
-    /// access point is on an AirDrop channel, and that channel is the one to start on.
-    pub station_on_awdl_channel: bool,
 }
 
 impl Default for ChipTraits {
@@ -214,9 +205,6 @@ impl Default for ChipTraits {
             live_station_mode_switch: false,
             finish_scan_before_stop: false,
             single_stream: false,
-            no_rx_ldpc: false,
-            disable_awdl_black_hole_rotation: false,
-            station_on_awdl_channel: false,
         }
     }
 }
@@ -319,13 +307,12 @@ pub fn chip_traits(chip: ChipKind) -> ChipTraits {
         ChipKind::Rtl8821 | ChipKind::Rtl8821Usb => ChipTraits {
             stop: RadioStop::ExitsOnPipeClose,
             single_stream: true,
-            no_rx_ldpc: true,
             ..Default::default()
         },
-        ChipKind::Rtl8851Usb => ChipTraits {
+        // RTL8812CU (Jaguar3 rtl8822c): 2T2R, so not single_stream; the same radio daemon
+        // exits when the pipe closes.
+        ChipKind::Rtl8812Usb => ChipTraits {
             stop: RadioStop::ExitsOnPipeClose,
-            single_stream: true,
-            disable_awdl_black_hole_rotation: true,
             ..Default::default()
         },
         ChipKind::Rtw89 => ChipTraits {
@@ -379,7 +366,7 @@ pub const fn chip_exe_name(chip: ChipKind) -> &'static str {
         ChipKind::Iwx => "nekodrop-radio.exe",
         ChipKind::Iwm => "nekodrop-radio-iwm.exe",
         ChipKind::Rtl8852 | ChipKind::Rtl8821 | ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb
-        | ChipKind::Rtl8851Usb => {
+        | ChipKind::Rtl8812Usb => {
             "nekodrop-radio-rtl.exe"
         }
         ChipKind::Rtw89 => "nekodrop-radio-rtw89.exe",
@@ -419,31 +406,16 @@ fn system_two_letter_region() -> Option<String> {
     (cc.len() == 2 && cc.is_ascii()).then(|| cc.to_ascii_uppercase())
 }
 
-#[cfg(windows)]
-use crate::wlan_user_data::signed_in_region;
-#[cfg(not(windows))]
-fn signed_in_region() -> Option<String> {
-    None
-}
-
-/// The country in the settings, else the signed-in user's region, else the
-/// service's own: nobody may be signed in yet when the PC starts.
-fn choose_region(
-    country: Option<&str>,
-    user: impl FnOnce() -> Option<String>,
-    own: impl FnOnce() -> Option<String>,
-) -> String {
-    country
-        .and_then(firmware_country_str)
-        .map(str::to_owned)
-        .or_else(user)
-        .or_else(own)
-        .unwrap_or_default()
-}
-
 pub(crate) fn default_5ghz_social_channel(country: Option<&str>) -> i32 {
-    let cc = choose_region(country, signed_in_region, system_two_letter_region);
-    if UNII3_REGIONS.iter().any(|r| r.eq_ignore_ascii_case(&cc)) {
+    let owned_fallback;
+    let cc = match country.and_then(firmware_country_str) {
+        Some(c) => c,
+        None => {
+            owned_fallback = system_two_letter_region().unwrap_or_default();
+            owned_fallback.as_str()
+        }
+    };
+    if UNII3_REGIONS.iter().any(|r| r.eq_ignore_ascii_case(cc)) {
         149
     } else {
         44
@@ -495,7 +467,9 @@ pub fn supported_options(profile: &AdapterProfile) -> RadioOptions {
             RadioOptions::HIGH_THROUGHPUT
         }
         ChipKind::Rtl8821 | ChipKind::Iwm => RadioOptions::NONE,
-        ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb => RadioOptions::HIGH_THROUGHPUT,
+        // RTL8812CU: no measured throughput config yet; revisit at the throughput stage.
+        ChipKind::Rtl8812Usb => RadioOptions::NONE,
+        ChipKind::Rtl8821Usb => RadioOptions::HIGH_THROUGHPUT,
         // WCN7850 runs 2SS VHT80 A-MPDU natively without AWDL HE80 (-H).
         ChipKind::QcaWcn7850 => RadioOptions::NONE,
         ChipKind::Plugin => {
@@ -529,7 +503,9 @@ fn adapt_start(start: &RadioStart) -> RadioStart {
         }
         // RTL8821CU/RTL8821CE (Jaguar2 C8821C, 1T1R): 40 MHz on 5 GHz (HT MCS7/40,
         // measured about twice the 20 MHz rate on USB); 2.4 GHz stays 20 MHz.
-        ChipKind::Rtl8821Usb | ChipKind::Rtl8821 => {
+        // RTL8812CU (Jaguar3 rtl8822c): starts at the same conservative 40 MHz until
+        // its own throughput is measured.
+        ChipKind::Rtl8821Usb | ChipKind::Rtl8821 | ChipKind::Rtl8812Usb => {
             s.width = if s.channel > 14 { 40 } else { 20 };
         }
         _ => {}
@@ -543,8 +519,7 @@ pub fn channel_widths(profile: &AdapterProfile, narrow_sof: bool) -> &'static [i
     match profile.chip {
         ChipKind::Plugin => &[],
         ChipKind::Iwx if narrow_sof && is_ax201_sof_hr(profile) => &[],
-        ChipKind::Rtl8821 | ChipKind::Rtl8821Usb => &[20, 40],
-        ChipKind::Rtl8851Usb => &[20, 40, 80],
+        ChipKind::Rtl8821 | ChipKind::Rtl8821Usb | ChipKind::Rtl8812Usb => &[20, 40],
         ChipKind::QcaWcn7850 => &[20, 80],
         ChipKind::Iwx | ChipKind::Iwm | ChipKind::Mt7902 | ChipKind::Mt792x | ChipKind::Mt7925
         | ChipKind::Mt7927 | ChipKind::Rtl8852 | ChipKind::Rtl8852Usb | ChipKind::Rtw89 => &[20, 40, 80],
@@ -636,10 +611,6 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                 args.push("--country".to_string());
                 args.push(c.to_string());
             }
-            if let Some(sta) = &adapted.sta_conf {
-                args.push("--sta-config".to_string());
-                args.push(sta.clone());
-            }
         }
         ChipKind::Mt7902 | ChipKind::Mt7925 | ChipKind::Mt7927 | ChipKind::Mt792x => {
             if chip == ChipKind::Mt7925 {
@@ -662,7 +633,7 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
             }
         }
         ChipKind::Rtl8852 | ChipKind::Rtl8821 => {}
-        ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb => {
+        ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb | ChipKind::Rtl8812Usb => {
             args.push("--usb".to_string());
             args.push(
                 format!("{}:{}", adapted.profile.vendor_id, adapted.profile.device_id)
@@ -672,7 +643,7 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
             // iPhone's 100-600 ms AWDL pauses; a lost TCP ACK then stops an upload
             // until the 120 s read timeout. Use the descriptor maximum for every
             // rate and width, not only for the VHT high-throughput path.
-            if matches!(chip, ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb) {
+            if chip == ChipKind::Rtl8821Usb {
                 args.push("--retries".to_string());
                 args.push("62".to_string());
             }
@@ -688,6 +659,12 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                     }
                     .to_string(),
                 );
+            }
+            // The same USB rate-naming convention applies to the RTL8812CU: a 40 MHz
+            // start names HT MCS7/40. No --retries override until measured on this chip.
+            if chip == ChipKind::Rtl8812Usb && adapted.channel > 14 && adapted.width == 40 {
+                args.push("--data-rate".to_string());
+                args.push("MCS7/40".to_string());
             }
         }
         ChipKind::Rtw89 => {
@@ -867,7 +844,6 @@ mod tests {
                 ChipTraits {
                     stop: RadioStop::ExitsOnPipeClose,
                     single_stream: true,
-                    no_rx_ldpc: true,
                     ..Default::default()
                 },
             ),
@@ -876,16 +852,13 @@ mod tests {
                 ChipTraits {
                     stop: RadioStop::ExitsOnPipeClose,
                     single_stream: true,
-                    no_rx_ldpc: true,
                     ..Default::default()
                 },
             ),
             (
-                ChipKind::Rtl8851Usb,
+                ChipKind::Rtl8812Usb,
                 ChipTraits {
                     stop: RadioStop::ExitsOnPipeClose,
-                    single_stream: true,
-                    disable_awdl_black_hole_rotation: true,
                     ..Default::default()
                 },
             ),
@@ -978,16 +951,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn the_signed_in_users_region_beats_the_services_own() {
-        let (user, own) = (|| Some("JP".to_owned()), || Some("CN".to_owned()));
-        assert_eq!(choose_region(None, user, own), "JP");
-        assert_eq!(choose_region(Some("ZZ"), user, own), "JP");
-        assert_eq!(choose_region(Some("US"), user, own), "US");
-        assert_eq!(choose_region(None, || None, own), "CN");
-        assert_eq!(choose_region(None, || None, || None), "");
     }
 
     #[test]
@@ -1499,24 +1462,6 @@ mod tests {
         );
         assert_eq!(usb_ht.awdl_he80_override, None);
 
-        // RTL8851BU: AX 1SS on the Kestrel USB transport, 20 MHz on 2.4 GHz,
-        // 80 MHz on 5 GHz; MI_00 Bluetooth is never selected as the radio.
-        let rtl8851 = match_active(r"USB\VID_0BDA&PID_B851&MI_02\7&14814B67&0&0002").unwrap();
-        assert_eq!(supported_options(&rtl8851), RadioOptions::HIGH_THROUGHPUT);
-        assert_eq!(chip_traits(rtl8851.chip).single_stream, true);
-        assert_launch(
-            &plan(rtl8851.clone(), 6, "", None, false, false, false, false, false, false),
-            "nekodrop-radio-rtl.exe",
-            &["6", "--width", "20", "--usb", "0bda:b851", "--retries", "62"],
-        );
-        let rtl8851_80 = plan(rtl8851, 149, "", None, false, false, false, false, false, false);
-        assert_launch(
-            &rtl8851_80,
-            "nekodrop-radio-rtl.exe",
-            &["149", "--width", "80", "--usb", "0bda:b851", "--retries", "62"],
-        );
-        assert_eq!(rtl8851_80.awdl_he80_override, None);
-
         // RTL8821CU: 40 MHz HT MCS7/40 on 5 GHz; 2.4 GHz keeps 20 MHz and the default rate.
         let rtl8821 = match_active(r"USB\VID_0BDA&PID_C820&MI_02\7&1D92DF5B&0&0002").unwrap();
         assert_eq!(supported_options(&rtl8821), RadioOptions::HIGH_THROUGHPUT);
@@ -1568,6 +1513,28 @@ mod tests {
             ),
             "nekodrop-radio-rtl.exe",
             &["6", "--width", "20", "--usb", "0bda:c820", "--retries", "62"],
+        );
+        // RTL8812CU: same USB rate-naming convention, conservative 40 MHz on 5 GHz,
+        // default retries (no measured justification for 62 yet).
+        let rtl8812 = match_active(r"USB\VID_0BDA&PID_C812\123456").unwrap();
+        assert_eq!(supported_options(&rtl8812), RadioOptions::NONE);
+        assert_launch(
+            &plan(rtl8812.clone(), 6, "", None, false, false, false, false, false, false),
+            "nekodrop-radio-rtl.exe",
+            &["6", "--width", "20", "--usb", "0bda:c812"],
+        );
+        assert_launch(
+            &plan(rtl8812, 149, "", None, false, false, false, false, false, false),
+            "nekodrop-radio-rtl.exe",
+            &[
+                "149",
+                "--width",
+                "40",
+                "--usb",
+                "0bda:c812",
+                "--data-rate",
+                "MCS7/40",
+            ],
         );
         let rtl8821_vht40 =
             plan(rtl8821, 149, "", None, false, false, false, false, true, false);

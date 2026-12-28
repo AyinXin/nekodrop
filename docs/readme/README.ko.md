@@ -2,12 +2,7 @@
   <img src="../../app/assets/nekodrop.png" width="128" alt="nekodrop">
 </p>
 
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../../app/assets/wordmark-dark.svg">
-    <img src="../../app/assets/wordmark.svg" width="320" alt="nekodrop">
-  </picture>
-</h1>
+<h1 align="center">nekodrop</h1>
 
 <p align="center"><a href="../wiki/MCP-en.md">MCP · v3.4.1 Preview</a></p>
 
@@ -70,7 +65,7 @@
   <sub>실기기 데모: 별도 앱 없는 iPhone ↔ 내장 Intel AX201 Windows 11, 전송 중 Wi-Fi 상시 연결 유지.</sub>
 </p>
 
-**[v3.7.4 · v3.6.5 이후 변경 사항](../../CHANGELOG.md)**
+**[v3.6.5 · v3.6.0 이후 변경 사항](../../CHANGELOG.md)**
 
 ## 앱 하나로 6가지 공유 프로토콜 통합
 
@@ -183,14 +178,12 @@
 | **Realtek** | `devourer` | RTL8821CE<br><sub>10EC:C821</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#565](https://github.com/zheznanohana/nekodrop/issues/565)</sub> |
 | **Realtek** | `devourer` | RTL8832CU / RTL8852CU · USB<br><sub>2357:0150</sub> | 온디맨드 · USB | <img src="../badges/tier-gold.png" alt="Gold" height="24"><br><sub>[#531](https://github.com/zheznanohana/nekodrop/issues/531)</sub> |
 | **Realtek** | `devourer` | RTL8821CU · USB<br><sub>0BDA:C820 · MI_02</sub> | 온디맨드 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#525](https://github.com/zheznanohana/nekodrop/issues/525) [#599](https://github.com/zheznanohana/nekodrop/issues/599)</sub> |
-| **Realtek** | `devourer` | RTL8851BU · USB<br><sub>0BDA:B851 · MI_02</sub> | 온디맨드 · USB | <img src="../badges/tier-gold.png" alt="Gold" height="24"><br><sub>[#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779)</sub> |
 | **Realtek** | `devourer` | RTL8811CU · USB<br><sub>0BDA:C811</sub> | 온디맨드 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#614](https://github.com/zheznanohana/nekodrop/issues/614)</sub> |
-| **Intel** | `iwmradio` | AC 9560 · Jefferson Peak<br><sub>8086:A370</sub> | 동시 / 온디맨드 🧪 | <img src="../badges/tier-platinum.png" alt="Platinum" height="24"><br><sub>[#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815)</sub> |
-| **Intel** | `iwmradio` | AC 9260 · Thunder Peak<br><sub>8086:2526</sub> | 온디맨드 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>[#777](https://github.com/zheznanohana/nekodrop/issues/777)</sub> |
+| **Realtek** | `devourer` | RTL8812CU · USB<br><sub>0BDA:C812</sub> | 온디맨드 · USB | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"> |
+| **Intel** | `iwmradio` | AC 9560 · Jefferson Peak<br><sub>8086:A370</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659)</sub> |
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · E0F7105B</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#670](https://github.com/zheznanohana/nekodrop/issues/670)</sub> |
-| **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · 80001EAC</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#743](https://github.com/zheznanohana/nekodrop/issues/743)</sub> |
 
-**[지원 현황 및 테스트 ↗](https://nekodrop.studiozhe.com/cards/?lang=ko)** · 지원됨 / 개발 중 / 미지원 · 2026-12-26
+**[지원 현황 및 테스트 ↗](https://nekodrop.studiozhe.com/cards/?lang=ko)** · 지원됨 / 개발 중 / 미지원 · 2026-12-27
 <!-- cards:end -->
 
 > **승급 및 강등:** 실기기 진단 보고서와 기준 속도 측정 기록을 제출하면 티어가 승급되며(Bronze → Silver → Gold → Platinum → Diamond), 심각한 회귀가 장기간 방치되면 강등될 수 있습니다.
@@ -235,7 +228,7 @@
 <table>
   <tr>
     <td align="center"><img src="../screenshots/gpui-home-en.png" width="295" alt="새로운 Rust + GPUI 메인 패널: 레이더, 드래그 앤 드롭 및 최근 기록"><br><sub>새 GPUI 홈: Fluent 배경, 레이더 & 드래그 전송</sub></td>
-    <td align="center"><img src="../screenshots/gpui-settings-en.png" width="460" alt="새로운 Rust + GPUI 통합 사이드바 설정 창"><br><sub>통합 사이드바 확장: Mica 배경, 테마 색상 및 카드 모서리 실시간 조절</sub></td>
+    <td align="center"><img src="../screenshots/gpui-settings-en.jpg" width="460" alt="새로운 Rust + GPUI 통합 사이드바 설정 창"><br><sub>통합 사이드바 확장: Mica 배경, 테마 색상 및 카드 모서리 실시간 조절</sub></td>
   </tr>
 </table>
 

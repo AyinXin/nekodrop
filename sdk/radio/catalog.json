@@ -80,7 +80,6 @@
       "backend": "qcaradio",
       "family": "WCN7850 (FastConnect 7800)",
       "verifiedBoards": {
-        "80001EAC": "WCN7850 (FastConnect 7800)",
         "E0F7105B": "WCN7850 (FastConnect 7800)"
       }
     },
@@ -91,10 +90,6 @@
     "PCI:8086:06F0": {
       "backend": "iwxradio",
       "family": "AX201 / 9560 (Qu/QuZ)"
-    },
-    "PCI:8086:2526": {
-      "backend": "iwmradio",
-      "family": "Wireless-AC 9260 (9000, experimental)"
     },
     "PCI:8086:2723": {
       "backend": "iwxradio",
@@ -193,14 +188,13 @@
       },
       "family": "BE211 (Panther Lake WH, experimental)"
     },
-    "USB:0BDA:B851": {
-      "backend": "devourer",
-      "family": "Realtek RTL8851BU (USB, experimental)",
-      "mi": "02"
-    },
     "USB:0BDA:C811": {
       "backend": "devourer",
       "family": "Realtek RTL8811CU (USB, experimental)"
+    },
+    "USB:0BDA:C812": {
+      "backend": "devourer",
+      "family": "Realtek RTL8812CU (USB, experimental)"
     },
     "USB:0BDA:C820": {
       "backend": "devourer",

@@ -18,7 +18,7 @@ nekodrop 不是普通的 App，它要直接驱动网卡芯片，所以**只有�
 - **按需**：平时 Windows 照常上网，只在收发 AirDrop 时临时借用网卡，借用期间会断网。
 
 <!-- cards:begin -->
-[网卡等级与实测依据](https://nekodrop.studiozhe.com/cards/?lang=zh-CN) · 2026-12-26 · [Race](https://nekodrop.studiozhe.com/race/)
+[网卡等级与实测依据](https://nekodrop.studiozhe.com/cards/?lang=zh-CN) · 2026-12-27 · [Race](https://nekodrop.studiozhe.com/race/)
 
 已适配指主线内置。钻石：并发稳定且双向实测均达 20 MB/s；铂金：稳定并发和归还；黄金：稳定按需和归还；白银：已跑通双向但样本或能力有限；青铜：已内置待双向验证。适配中不代表当前版本可用。
 
@@ -55,19 +55,17 @@ TX / RX：竞速榜同时模式 AirDrop 累计均速各方向最高值，非峰�
 | Realtek RTL8821CE | 10EC:C821 | 按需 | Silver | Mac 双向已验证，3.5.0 正式版复测通过。 [#565](https://github.com/zheznanohana/nekodrop/issues/565) |
 | Realtek RTL8832CU / RTL8852CU · USB | 2357:0150 | 按需 · USB | Gold | TP-Link，200 MB 双向实测。 [#531](https://github.com/zheznanohana/nekodrop/issues/531) |
 | Realtek RTL8821CU · USB | 0BDA:C820 · MI_02 | 按需 · USB | Silver | 仅 MI_02；须禁用内置 MI_00 蓝牙，并搭配支持 BLE 外设角色的外置蓝牙。 [#525](https://github.com/zheznanohana/nekodrop/issues/525) [#599](https://github.com/zheznanohana/nekodrop/issues/599) |
-| Realtek RTL8851BU · USB | 0BDA:B851 · MI_02 | 按需 · USB | Gold | 仅按需。双向 1 GB AirDrop 实测（PC→iPhone 4.6 MiB/s，iPhone→PC 7.5 MiB/s），内置蓝牙照常可用；2026-12-27 在 v3.7.2 正式版上 3 次空闲归还均自动连回原来的 Wi-Fi（16.2–22.2s），未连 Wi‑Fi 时不自动重连为设计。参数调优已无可测收益；旧记的约 5 分钟等待来自测试在 handback 窗口内调 netsh，service 约 2s 完成，测试已修且不影响正常使用。详见 RTL8851BU.md。 [#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779) |
 | Realtek RTL8811CU · USB | 0BDA:C811 | 按需 · USB | Silver | 单 Wi-Fi 接口，已有照片双向实测；大文件待测。 [#614](https://github.com/zheznanohana/nekodrop/issues/614) |
-| Intel AC 9560 · Jefferson Peak | 8086:A370 | 同时 / 按需 🧪 | Platinum | 仅 A370。v3.7.3 在路由器 149 信道并发模式下，同一 1.28 GB 文件双向实测通过（iPad→PC 34.8 MiB/s，PC→iPad 21.8 MiB/s），期间 Wi‑Fi 保持连接（ping 12–13 ms）；切回 Windows 后约 21 秒恢复 Wi‑Fi 并联网（按需模式空闲 90 秒交还约 15 秒重连）。v3.8.1 预览版新增跨信道并发，实测路由器 40、AirDrop 44，628 MB 文件双向传输通过。 [#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815) |
-| Intel AC 9260 · Thunder Peak | 8086:2526 | 按需 | Bronze | 实验性按需，与 9560（A370）共用后端，使用官方 9260 固件。 [#777](https://github.com/zheznanohana/nekodrop/issues/777) |
+| Realtek RTL8812CU · USB | 0BDA:C812 | 按需 · USB | Bronze | Jaguar3 rtl8822c，单 Wi-Fi 接口；已内置，待双向实机验证。  |
+| Intel AC 9560 · Jefferson Peak | 8086:A370 | 按需 | Silver | 实验性按需，社区有双向记录，仅 A370。 [#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) |
 | Qualcomm WCN7850 · FastConnect 7800 | 17CB:1107 · E0F7105B | 按需 | Silver | 仅自动接管已验证的 E0F7105B（BDF：bus=pci,vendor=17cb,device=1107,subsystem-vendor=105b,subsystem-device=e0f7,qmi-chip-id=2,qmi-board-id=255）；单机双向实测（收 23.1 / 发 30.8 MiB/s）及 qcwlan 归还。 [#670](https://github.com/zheznanohana/nekodrop/issues/670) |
-| Qualcomm WCN7850 · FastConnect 7800 | 17CB:1107 · 80001EAC | 按需 | Silver | 单机实测：iPhone 双向小文件（信道 44）及 qcwlan 归还；大文件与长时间运行待测。 [#743](https://github.com/zheznanohana/nekodrop/issues/743) |
 | Qualcomm WCN7850 · other boards | 17CB:1107 | 按需 | 适配中 | 未验证的 OEM 子系统不会自动接管（保持原厂 qcwlan，拒绝通用 BDF 回退）；需补充精确 BDF 与归还实测。 [#670](https://github.com/zheznanohana/nekodrop/issues/670) |
 | Intel BE213 | 8086:E340 · 03148086 | 同时 / 按需 🧪 | 适配中 | 仅 03148086 社区分支验证；尚未合入。 [#654](https://github.com/zheznanohana/nekodrop/issues/654) |
 | Realtek ASUS USB-AC58 / RTL8812BU | 0B05:19AA | 按需 · USB | 适配中 | 草稿，待编译及实机验证。 [#574](https://github.com/zheznanohana/nekodrop/issues/574) |
 | AIC AIC8800D80 · USB | A69C:8D81 · MI_02 | 按需 · USB | 适配中 | 已观测收帧，待对端确认空口发送。 [#630](https://github.com/zheznanohana/nekodrop/issues/630) |
 | Intel AX211 · 4D40 | 8086:4D40 | — | 暂未适配 | 00948086 是候选板型，不等于 A840。欢迎实机测试者。 [#655](https://github.com/zheznanohana/nekodrop/issues/655) |
 | Intel AC 3165 · LAN | 8086:3165 | LAN | 暂未适配 | 仅局域网互传，不支持 AWDL。 [#494](https://github.com/zheznanohana/nekodrop/issues/494) |
-| Intel AC 9560 · 8th/9th gen | 8086:9DF0 | — | 暂未适配 | 老平台，不能套用 Qu/QuZ。  |
+| Intel AC 9260 / AC 9560 · legacy | 8086:2526 8086:9DF0 | — | 暂未适配 | 老平台，不能套用 Qu/QuZ。  |
 | Intel BE211 · Lunar Lake WH | 8086:A840 | — | 暂未适配 | 该 WH 组合未移植，不是 Panther Lake E440。  |
 | Realtek RTL8851BE / RTL8852AE | 10EC:B851 10EC:8852 10EC:A85A | — | 暂未适配 | 与已适配的 8852BE / CE 不同。 [#624](https://github.com/zheznanohana/nekodrop/issues/624) |
 | MediaTek MT7663 / MT7615 | 14C3:7663 14C3:7615 | — | 暂未适配 | 尚无对应后端。  |

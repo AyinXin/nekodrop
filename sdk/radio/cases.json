@@ -37,15 +37,6 @@
     "WCN7850 (FastConnect 7800)"
   ],
   [
-    "PCI\\VEN_17CB&DEV_1107&SUBSYS_80001EAC&REV_01",
-    "listed",
-    "WCN7850 (FastConnect 7800)"
-  ],
-  [
-    "PCI\\VEN_17CB&DEV_1107&SUBSYS_80011EAC&REV_01",
-    "unsupported-board"
-  ],
-  [
     "PCI\\VEN_17CB&DEV_1107",
     "need-board"
   ],
@@ -72,6 +63,14 @@
   [
     "USB\\VID_0BDA&PID_C811",
     "listed"
+  ],
+  [
+    "USB\\VID_0BDA&PID_C812",
+    "listed"
+  ],
+  [
+    "USB\\VID_0BDA&PID_C8120",
+    "invalid"
   ],
   [
     "PCI\\VEN_8086&DEV_3165",
