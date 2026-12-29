@@ -31,6 +31,7 @@ mod wlan_backup;
 mod wlan_ipv4;
 mod wlan_user_data;
 mod wlan_wake;
+mod wfd_ap;
 
 use config::ServiceConfig;
 use control_pipe::ControlPipeServer;

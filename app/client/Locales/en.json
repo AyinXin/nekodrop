@@ -161,7 +161,7 @@
   "send.more": "Open main window",
   "peer.iphone": "iPhone mode",
   "peer.android": "Android mode",
-  "peer.androidHint": "Android direct link owns the Wi-Fi card; AirDrop is paused. Switch back to iPhone mode to resume.",
+  "peer.androidHint": "Android direct link is on: join the hotspot below with your phone; switch back to iPhone mode to resume.",
   "pill.airPaused": "AirDrop paused",
   "aid.tpmIncomplete": "TPM identity incomplete. In Accounts, sign in or turn off Apple ID and Contacts Only to allow everyone to send.",
   "aid.airCertificate": "AirDrop could not load its certificate. Check Accounts and the diagnostic log.",

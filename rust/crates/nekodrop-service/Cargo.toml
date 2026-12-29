@@ -6,6 +6,15 @@ license.workspace = true
 
 [dependencies]
 windows = { version = "0.61", features = ["Win32_Networking_NetworkListManager", "Win32_System_Com", "Win32_System_Ole"] }
+# Wi-Fi Direct Autonomous GO (Legacy SoftAP) for android peer mode. Kept on the
+# 0.58 projection mtav1 already uses so the lock file stays untouched.
+windows58 = { package = "windows", version = "0.58", features = [
+    "Devices_WiFiDirect",
+    "Foundation",
+    "Foundation_Collections",
+    "Security_Credentials",
+    "Win32_System_WinRT",
+] }
 hex.workspace = true
 nekodrop-contracts.workspace = true
 regex.workspace = true
@@ -21,6 +30,10 @@ windows-service.workspace = true
 windows-sys = { workspace = true, features = [
   "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Devices_Usb",
+  "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
   "Win32_Storage_FileSystem",
   "Win32_System_IO",
   "Win32_System_JobObjects",

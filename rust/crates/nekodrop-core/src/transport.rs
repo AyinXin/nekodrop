@@ -504,7 +504,10 @@ fn huawei_network(candidates: &[LanCandidate]) -> Network {
 fn all_networks(candidates: &[LanCandidate]) -> String {
     let usable = |c: &&LanCandidate| {
         let own = c.is_nekodrop_tap();
-        c.has_gateway() && (own || !c.is_overlay_vpn() && !c.is_virtual_adapter())
+        // The android peer mode's Wi-Fi Direct GO has no gateway by design:
+        // it is the direct link itself, so it always counts as usable.
+        c.is_wifi_direct_go()
+            || (c.has_gateway() && (own || !c.is_overlay_vpn() && !c.is_virtual_adapter()))
     };
     let mut nets: Vec<_> = candidates
         .iter()

@@ -161,7 +161,7 @@
   "send.more": "Ouvrir la fenêtre principale",
   "peer.iphone": "Mode iPhone",
   "peer.android": "Mode Android",
-  "peer.androidHint": "La connexion directe Android prend en charge la carte Wi-Fi ; AirDrop est suspendu. Revenez en mode iPhone pour reprendre.",
+  "peer.androidHint": "Le lien direct Android est actif : connectez votre téléphone au hotspot ci-dessous ; revenez en mode iPhone pour reprendre.",
   "pill.airPaused": "AirDrop en pause",
   "aid.tpmIncomplete": "Identité TPM incomplète. Dans Comptes, connectez-vous ou désactivez « Apple ID et contacts uniquement » pour accepter tout le monde.",
   "aid.airCertificate": "AirDrop ne peut pas charger le certificat. Vérifiez Comptes et le journal de diagnostic.",

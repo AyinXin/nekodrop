@@ -886,7 +886,14 @@ impl Ui {
             return None;
         }
         if self.state.peer_mode == "android" {
-            return Some((L::t("peer.android"), L::t("peer.androidHint"), SUB));
+            let ssid = self.state.wifi["apSsid"].as_str().unwrap_or_default();
+            let psk = self.state.wifi["apPsk"].as_str().unwrap_or_default();
+            let detail = if ssid.is_empty() {
+                L::t("peer.androidHint")
+            } else {
+                format!("{}\n{} / {}", L::t("peer.androidHint"), ssid, psk)
+            };
+            return Some((L::t("peer.android"), detail, SUB));
         }
         if let Some(stored) = self.state.stored {
             let done = self.still || stored.elapsed().as_secs_f32() < 3.;

@@ -235,6 +235,11 @@ struct SupervisorRuntime {
     unicast: Option<u64>,
     unhandled_at: Option<Instant>,
     unhandled_count: u64,
+    /// Android peer mode hosts a Wi-Fi Direct hotspot for every brand's
+    /// IP-based transfer protocol to ride on. `None` when not hosting.
+    ap: Option<crate::wfd_ap::ApSession>,
+    ap_ssid: String,
+    ap_psk: String,
 }
 impl SupervisorRuntime {
     fn new(known: KnownNetworks, now: Instant) -> Self {
@@ -306,6 +311,9 @@ impl SupervisorRuntime {
             unicast: None,
             unhandled_at: None,
             unhandled_count: 0,
+            ap: None,
+            ap_ssid: String::new(),
+            ap_psk: String::new(),
         }
     }
 }
@@ -383,6 +391,35 @@ impl SupervisorInner {
             && self.concurrent_fallback.is_empty()
             && !self.rt.hold
             && self.config.unsupported_networks.is_empty()
+    }
+    /// Hosts the android-mode Wi-Fi Direct hotspot on a dedicated thread. The
+    /// card must be under Windows' own driver for WinRT to advertise, which the
+    /// hand-back before this point guarantees.
+    fn start_ap(&mut self) {
+        if self.rt.ap.is_some() || self.config.peer_mode != "android" {
+            return;
+        }
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let ssid = format!("nekodrop-{}", &id[..4]);
+        let psk = id[8..20].to_string();
+        self.rt.ap_ssid = ssid.clone();
+        self.rt.ap_psk = psk.clone();
+        self.rt.ap = Some(crate::wfd_ap::ApSession::spawn(ssid, psk));
+        self.note("android peer mode: hosting the Wi-Fi Direct hotspot");
+    }
+    fn stop_ap(&mut self) {
+        if let Some(session) = self.rt.ap.take() {
+            session.stop();
+            self.note("android peer mode: hotspot stopped");
+        }
+        self.rt.ap_ssid.clear();
+        self.rt.ap_psk.clear();
+    }
+    fn ap_fields(&self) -> (String, String, String) {
+        match &self.rt.ap {
+            Some(session) => (session.ssid.clone(), session.psk.clone(), session.state()),
+            None => (String::new(), String::new(), String::new()),
+        }
     }
     fn note(&mut self, line: impl Into<String>) {
         if self.rt.notes.len() < 32 {
@@ -611,11 +648,15 @@ impl SupervisorInner {
         let known = self.rt.known.all().iter().map(|k| {
             json!({"ssid": k.ssid, "auto": k.auto_connect, "hidden": k.hidden})
         }).collect::<Vec<_>>();
+        let (ap_ssid, ap_psk, ap_state) = self.ap_fields();
         json!({
             "event": events::STATE,
             "radio": self.state.as_str(),
             "mode": self.config.mode.as_wire_str(),
             "peerMode": self.config.peer_mode,
+            "apSsid": ap_ssid,
+            "apPsk": ap_psk,
+            "apState": ap_state,
             "modeChanging": self.mode_changing,
             "stationRetained": self.rt.retained,
             "effectiveMode": self.effective_mode().as_wire_str(),
@@ -792,7 +833,10 @@ impl Supervisor {
         {
             s.start(false)
         } else {
-            s.stop()
+            s.stop();
+            if !s.config.paused_after_quit && s.config.peer_mode == "android" {
+                s.start_ap()
+            }
         }
         drop(s);
         self.publish()
@@ -892,6 +936,7 @@ impl Supervisor {
             s.rt.shutdown = true;
             s.rt.quit_return = false;
             s.rt.resume = false;
+            s.stop_ap();
             s.queue(Work::Return)
         }
         self.tick(Instant::now());
@@ -1051,6 +1096,9 @@ impl Supervisor {
                 }
                 s.config.paused_after_quit = false;
                 save = true;
+                if s.config.peer_mode == "android" {
+                    s.start_ap();
+                }
                 if should_resume_after_quit(s.effective_mode(), false) {
                     s.start(false)
                 }
@@ -1060,6 +1108,7 @@ impl Supervisor {
                 save = true;
                 s.radio_holds.remove(&id);
                 s.panel(id, false, now);
+                s.stop_ap();
                 s.stop();
                 s.rt.quit_return = s.rt.stopping;
                 replies.push(json!({"event":"client-quit"}))
@@ -1157,12 +1206,15 @@ impl Supervisor {
                     s.config.peer_mode = mode.to_string();
                     save = true;
                     if mode == "android" {
-                        // Android (Huawei Share direct) takes the card: stop AWDL
-                        // but keep the WinUSB binding so the vendor driver is not
-                        // reloaded (rtwlanu.sys divide-by-zero on hand-back).
+                        // Android direct mode: stop AWDL and return the card to
+                        // Windows, which then hosts the shared Wi-Fi Direct
+                        // hotspot every brand's protocol rides on.
                         s.stop();
-                    } else if should_resume_after_quit(s.effective_mode(), false) {
-                        s.start(false);
+                    } else {
+                        s.stop_ap();
+                        if should_resume_after_quit(s.effective_mode(), false) {
+                            s.start(false);
+                        }
                     }
                 }
             }

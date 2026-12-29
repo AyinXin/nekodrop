@@ -159,6 +159,13 @@ impl LanCandidate {
         self.interface_name == "nekodrop"
     }
 
+    /// True for the "Microsoft Wi-Fi Direct Virtual Adapter" that carries the
+    /// autonomous GO of the android peer mode. It only has an address while a
+    /// GO is actually up, so preferring it never hijacks normal LAN modes.
+    pub fn is_wifi_direct_go(&self) -> bool {
+        self.label().to_ascii_lowercase().contains("wi-fi direct virtual")
+    }
+
     fn label(&self) -> String {
         format!("{} {}", self.description, self.interface_name)
     }
@@ -213,14 +220,18 @@ pub fn rank_lan_candidates(candidates: &[LanCandidate]) -> Vec<RankedLanCandidat
             continue;
         }
         let gw_on_link = c.gateway.is_some_and(|gw| same_subnet(c.ipv4, c.mask, gw));
-        let rank = if gw_on_link {
+        // The android peer mode's own hotspot outranks everything: while it is
+        // up, the phones to reach are on it, not on the routed LAN.
+        let rank = if c.is_wifi_direct_go() {
             0
-        } else if own {
+        } else if gw_on_link {
             1
-        } else if has_gw {
+        } else if own {
             2
-        } else {
+        } else if has_gw {
             3
+        } else {
+            4
         };
         ranked.push(RankedLanCandidate {
             addr: c.ipv4,

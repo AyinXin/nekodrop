@@ -119,46 +119,6 @@ impl Supervisor {
         if off_bus {
             return Err(OFF_BUS_DETAIL.into());
         }
-        // Android mode: AWDL is stopped, but the card stays on WinUSB for the
-        // Android (Huawei Share direct) side. Do not hand it back to the vendor
-        // driver here: on this machine Windows reloading rtwlanu.sys after a
-        // hand-back hits a divide-by-zero (bugcheck 0xC0000094). Normal
-        // shutdowns still return it below.
-        let keep_on_winusb = {
-            let s = self.lock();
-            cfg.peer_mode == "android"
-                && !s.rt.shutdown
-                // Tray Quit pauses the service: Windows gets its Wi-Fi back.
-                && !s.config.paused_after_quit
-        };
-        if keep_on_winusb {
-            let mut s = self.lock();
-            s.rt.proxy_ready = false;
-            s.rt.bind_attempted = false;
-            s.rt.card = None;
-            s.rt.radio_before = None;
-            s.rt.vendor_returned = false;
-            if s.rt.epoch != epoch {
-                return Ok(());
-            }
-            s.rt.stopping = false;
-            s.mode_changing = false;
-            s.awdl_attached = false;
-            s.channel = 0;
-            s.wifi.clear();
-            s.ssid.clear();
-            s.scanning = false;
-            s.rt.net = None;
-            s.rt.manual = false;
-            s.rt.joined = None;
-            s.rt.scan.clear();
-            s.rt.scan_at = None;
-            s.rt.scan_backoff_at = None;
-            s.state = RadioState::Off;
-            s.detail.clear();
-            s.rt.quit_return = false;
-            return Ok(());
-        }
         let selected_card = card.is_some();
         if let Some(c) = card.or_else(|| self.hw.find(None)) {
             let current = self.hw.find(Some(&c.instance_id));
@@ -264,6 +224,15 @@ impl Supervisor {
             s.detail.clear()
         }
         s.rt.quit_return = false;
+        // Android peer mode: the card is back under Windows' own driver, so
+        // WinRT can now advertise the shared Wi-Fi Direct hotspot every
+        // brand's IP-based protocol rides on.
+        if s.config.peer_mode == "android"
+            && !s.rt.shutdown
+            && !s.config.paused_after_quit
+        {
+            s.start_ap();
+        }
         if std::mem::take(&mut s.rt.resume) && !s.rt.shutdown {
             s.start(false)
         }
