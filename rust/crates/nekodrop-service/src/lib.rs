@@ -3,6 +3,9 @@
 //! standalone `nekodrop-service` and the unified `nekodrop-engine` multi-call binary.
 
 #![allow(dead_code)]
+// The supervisor snapshot json! literal has ~45 entries; the default limit of 128
+// is not enough for serde_json's recursive macro expansion.
+#![recursion_limit = "512"]
 mod awdl_ipv6;
 mod awdl_policy;
 mod card;
