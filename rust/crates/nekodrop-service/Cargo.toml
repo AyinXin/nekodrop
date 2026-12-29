@@ -9,6 +9,7 @@ windows = { version = "0.61", features = ["Win32_Networking_NetworkListManager",
 # Wi-Fi Direct Autonomous GO (Legacy SoftAP) for android peer mode. Kept on the
 # 0.58 projection mtav1 already uses so the lock file stays untouched.
 windows58 = { package = "windows", version = "0.58", features = [
+    "Devices_Enumeration",
     "Devices_WiFiDirect",
     "Foundation",
     "Foundation_Collections",
