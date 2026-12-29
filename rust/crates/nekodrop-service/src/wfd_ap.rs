@@ -700,7 +700,7 @@ fn run_ap(ssid: String, psk: String, stop: Arc<AtomicBool>, state: Arc<Mutex<Str
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                set(format!("unavailable: {e}"));
+                set(&format!("unavailable: {e}"));
                 let deadline = Instant::now() + Duration::from_secs(30);
                 while Instant::now() < deadline && !stop.load(Ordering::Relaxed) {
                     thread::sleep(Duration::from_millis(500));
