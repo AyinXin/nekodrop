@@ -66,6 +66,7 @@ pub const KNOWN_SETTINGS_KEYS: &[&str] = &[
     "AppleIdUserAgent",
     "Receive",
     "DeviceView",
+    "PeerMode",
     "Accent",
     "ColorMode",
     "CardRadius",
@@ -164,6 +165,10 @@ pub struct Settings {
     /// Who may send to this PC: "everyone" or "contacts".
     pub receive: String,
     pub device_view: String,
+    /// Which phone family owns the Wi-Fi card from the home page: "iphone"
+    /// (AirDrop over AWDL) or "android" (Huawei Share direct; phase 1 keeps the
+    /// card on WinUSB and stops AWDL). Missing/unknown falls back to "iphone".
+    pub peer_mode: String,
     pub accent: String,
     /// Window color scheme, independent of the selected theme pack.
     pub color_mode: String,
@@ -247,6 +252,7 @@ impl Default for Settings {
             apple_id_user_agent: String::new(),
             receive: "everyone".to_string(),
             device_view: "radar".to_string(),
+            peer_mode: "iphone".to_string(),
             accent: String::new(),
             color_mode:"system".into(),
             card_radius: None,

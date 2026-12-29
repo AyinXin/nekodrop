@@ -213,6 +213,17 @@ fn worker(protocol: &str) -> &str {
     }
 }
 
+/// Home-page phone picker: which family of peers the device list shows.
+/// "iphone" keeps every protocol as before; "android" shows the Android
+/// transports (Huawei Share, Quick Share, MTA, Xiaomi, LocalSend) and hides
+/// AirDrop, whose radio is stopped while Android owns the card.
+fn peer_in_mode(mode: &str, protocol: &str) -> bool {
+    match mode {
+        "android" => protocol != "airdrop",
+        _ => true,
+    }
+}
+
 // Only bind AirDrop pairs to already accepted files. Never make a path from the live hint.
 fn live_pairs(folder: &Path, paths: &[String], hint: &Value) -> std::collections::HashMap<usize, usize> {
     use nekodrop_transfer::media::MediaTypes;
@@ -545,6 +556,7 @@ impl Transfers {
     pub fn targets(&self, s: &Settings) -> Vec<Value> {
         DefaultDevices::load(&s.default_devices)
             .iter()
+            .filter(|t| peer_in_mode(&s.peer_mode, &t.protocol))
             .map(|t| {
                 json!({"id":t.key,"name":t.name,"protocol":t.protocol,
             "present":self.peers.iter().any(|d|t.matches(d)&&!self.stale.contains_key(&d.id))})
@@ -553,7 +565,7 @@ impl Transfers {
     }
     pub fn devices(&self, s: &Settings) -> Vec<Value> {
         let defaults = DefaultDevices::load(&s.default_devices);
-        self.peers.iter().map(|p|{
+        self.peers.iter().filter(|p| peer_in_mode(&s.peer_mode, &p.protocol)).map(|p|{
             let send=self.outgoing.values().find(|v|v.device==p.id);
             let pct=send.map_or(if p.state=="sent"{1.}else{0.},|v|v.progress);
             let ask=p.ask.as_ref().and_then(|a|{

@@ -79,6 +79,7 @@ pub struct Snapshot {
     pub version: u64,
     pub accent: String,
     pub color_mode: String,
+    pub peer_mode: String,
     pub card_radius:Option<u8>,
     pub ui_font: String,
     pub themes: Arc<Vec<Value>>,
@@ -385,6 +386,7 @@ impl Snapshot {
     fn apply_appearance(&mut self, settings: &nekodrop_core::settings::Settings) {
         self.accent.clone_from(&settings.accent);
         self.color_mode.clone_from(&settings.color_mode);
+        self.peer_mode.clone_from(&settings.peer_mode);
         self.card_radius = settings.card_radius.map(|v| v.min(20));
         self.ui_font.clone_from(&settings.ui_font);
     }

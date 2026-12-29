@@ -120,6 +120,12 @@ public sealed class ServiceConfig
     /// </summary>
     public string ManualCard { get; set; } = "";
     public string ManualModel { get; set; } = "";
+    /// <summary>
+    /// Home-page phone family: "iphone" (AirDrop over AWDL) or "android"
+    /// (Huawei Share direct; the service stops AWDL and keeps the card on
+    /// WinUSB so the Android side can take it without a vendor-driver reload).
+    /// </summary>
+    public string PeerMode { get; set; } = "";
     /// <summary>Seconds without AirDrop use before on-demand mode gives the card back.</summary>
     public int IdleSeconds { get; set; } = 90;
     /// <summary>

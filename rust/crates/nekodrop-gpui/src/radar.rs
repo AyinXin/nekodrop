@@ -885,6 +885,9 @@ impl Ui {
         if !peers.is_empty() {
             return None;
         }
+        if self.state.peer_mode == "android" {
+            return Some((L::t("peer.android"), L::t("peer.androidHint"), SUB));
+        }
         if let Some(stored) = self.state.stored {
             let done = self.still || stored.elapsed().as_secs_f32() < 3.;
             if done {
@@ -1164,11 +1167,14 @@ impl Ui {
         let n=self.state.devices.len();
         let tiles=n>0 && (self.mode!=0 || n>8);
         let side=if send{16.}else{12.};
+        // Main page: pick which phone family owns the Wi-Fi card (iPhone → AirDrop
+        // over AWDL; Android → Huawei Share direct, which stops AWDL for now).
+        let peer_bar=if send{0.}else{38.};
         let h=if send{
             (if banner{376.}else{430.})-send_extra
         }else{
             let target = if self.mode == 0 && n <= 8 {
-                radar_height(height - bottom_inset - top - 10.)
+                radar_height(height - bottom_inset - top - 10. - peer_bar)
             } else {
                 stage_height_for(self.mode, n, width - 2. * side, layout)
             };
@@ -1193,7 +1199,7 @@ impl Ui {
             (root.child(banner),top+44.)
         }else{(root,top)};
         let mut chips = div();
-        let stage_top=if send{56.}else{54.};
+        let stage_top=if send{56.}else{54.+peer_bar};
         let mut x=24.;
         let mut chip_y=0.;
         if !send {
@@ -1260,9 +1266,40 @@ impl Ui {
         let stage=stage.child(self.stage(width-2.*side-inset,h-inset,win,cx));
         let recent:Vec<_>=self.records.iter().filter(|r|r.sent==(self.tab==1)).take(3).collect();
         let mut nearby_block = at(0., nearby_y, width, nearby_h)
-            .child(at(side,0.,180.,stage_top).flex().items_center().gap(px(7.))
+            .child(at(side,peer_bar,180.,54.).flex().items_center().gap(px(7.))
                 .child(label(L::t("main.nearby"),14.,INK).font_weight(FontWeight::MEDIUM))
                 .when(n>0,|v|v.child(numeric(label(n.to_string(),12.,SUB)))));
+        if !send {
+            let active = if self.state.peer_mode == "android" { "android" } else { "iphone" };
+            let options = [("iphone", L::t("peer.iphone")), ("android", L::t("peer.android"))];
+            let gap = 4.;
+            let widths: Vec<f32> = options.iter()
+                .map(|(_, t)| pages::measure_text(cx, t, 12., FontWeight::MEDIUM).ceil() + 24.)
+                .collect();
+            let total: f32 = widths.iter().sum::<f32>() + gap * (options.len() as f32 - 1.);
+            let bar_y = (peer_bar - 28.) / 2.;
+            nearby_block = nearby_block.child(panel(side, bar_y, total + 8., 28., 8., CARD));
+            let mut bx = side + 4.;
+            for (i, (key, text)) in options.into_iter().enumerate() {
+                let on = active == key;
+                let color = if on { TEAL } else { SUB };
+                nearby_block = nearby_block.child(click(
+                    at(bx, bar_y + 2., widths[i], 24.)
+                        .shape(Part::Chip, 6.)
+                        .when(on, |d| d.bg(rgb(TINT)))
+                        .child(center(widths[i] / 2., 12., widths[i], text, 12., color)),
+                    93020 + i,
+                    cx,
+                    move |s, _, _| {
+                        if (if s.state.peer_mode == "android" { "android" } else { "iphone" }) != key {
+                            s.dispatch(live::Action::Settings(serde_json::json!({"PeerMode": key})));
+                            s.dispatch(live::Action::Service(serde_json::json!({"do":"peer-mode","mode": key})));
+                        }
+                    },
+                ));
+                bx += widths[i] + gap;
+            }
+        }
         let views: &[usize] = if self.demo || self.live.is_none() {
             &[0, 1, 2]
         } else {

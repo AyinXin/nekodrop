@@ -162,6 +162,13 @@ impl SettingsRepository {
             }
         }
 
+        // Home-page picker: iPhone (AirDrop) or Android (Huawei Share direct).
+        if let Some(mode) = fields.get("PeerMode") {
+            if !matches!(mode.as_str(), Some("iphone" | "android")) {
+                return Err(invalid("invalid PeerMode"));
+            }
+        }
+
         // An explicit mode takes precedence over the legacy Ask flag.
         if let Some(mode) = fields.get("AutoAcceptMode") {
             if !matches!(mode.as_str(), Some("off" | "contacts" | "everyone")) {

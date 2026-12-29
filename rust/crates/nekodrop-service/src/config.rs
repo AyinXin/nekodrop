@@ -127,6 +127,10 @@ pub struct ServiceConfig {
     pub manual_card: String,
     /// The user's manual model key, `""` for automatic.
     pub manual_model: String,
+    /// Home-page phone family: "iphone" (AirDrop over AWDL) or "android"
+    /// (Huawei Share direct; the service stops AWDL and keeps the card on
+    /// WinUSB so the Android side can take it without a vendor-driver reload).
+    pub peer_mode: String,
     /// In on-demand mode, give the card back shortly after a transfer completes.
     #[serde(alias = "quickReleaseOnDemand")]
     pub quick_release_ondemand: bool,
@@ -170,6 +174,7 @@ impl Default for ServiceConfig {
             station_tap_id: None,
             manual_card: String::new(),
             manual_model: String::new(),
+            peer_mode: "iphone".to_string(),
             quick_release_ondemand: false,
             idle_seconds: 90,
             card_off_bus: false,
@@ -445,6 +450,7 @@ mod tests {
         assert!(!loaded.stable_awdl_address);
         assert!(!loaded.keep_windows_mac);
         assert_eq!(loaded.idle_seconds, 120);
+        assert_eq!(loaded.peer_mode, "iphone");
         assert_eq!(loaded.station_tap_id, cfg.station_tap_id);
         assert_eq!(
             loaded.unsupported_networks.get("Home").unwrap().reason,

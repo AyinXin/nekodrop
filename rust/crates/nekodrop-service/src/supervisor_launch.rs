@@ -6,6 +6,7 @@ impl SupervisorInner {
             && !self.rt.retained
             && !self.rt.stopping
             && self.effective_mode() != NetMode::Off
+            && self.config.peer_mode != "android"
         {
             self.queue(Work::Launch(self.channel()))
         }

@@ -430,7 +430,10 @@ impl SupervisorInner {
         .unwrap_or(6)
     }
     fn start(&mut self, restart: bool) {
-        if self.config.paused_after_quit || self.effective_mode() == NetMode::Off {
+        if self.config.paused_after_quit
+            || self.effective_mode() == NetMode::Off
+            || self.config.peer_mode == "android"
+        {
             return;
         }
         if self.rt.quit_return {
@@ -612,6 +615,7 @@ impl SupervisorInner {
             "event": events::STATE,
             "radio": self.state.as_str(),
             "mode": self.config.mode.as_wire_str(),
+            "peerMode": self.config.peer_mode,
             "modeChanging": self.mode_changing,
             "stationRetained": self.rt.retained,
             "effectiveMode": self.effective_mode().as_wire_str(),
@@ -782,7 +786,10 @@ impl Supervisor {
         if let Some(c) = card {
             s.card(&c)
         }
-        if !s.config.paused_after_quit && s.effective_mode().is_always_on() {
+        if !s.config.paused_after_quit
+            && s.effective_mode().is_always_on()
+            && s.config.peer_mode != "android"
+        {
             s.start(false)
         } else {
             s.stop()
@@ -1098,6 +1105,7 @@ impl Supervisor {
                 let ble = cmd["fromBle"] == true;
                 if s.config.paused_after_quit
                     || s.config.mode == NetMode::Off
+                    || s.config.peer_mode == "android"
                     || (s.effective_mode() == NetMode::OnDemand && !s.radio_holds.is_empty())
                     || !wake_can_start(
                         retry,
@@ -1138,6 +1146,24 @@ impl Supervisor {
                     }
                     s.mode(m);
                     save = true
+                }
+            }
+            "peer-mode" => {
+                let mode = cmd["mode"].as_str().unwrap_or("");
+                if !matches!(mode, "iphone" | "android") {
+                    return replies;
+                }
+                if s.config.peer_mode != mode {
+                    s.config.peer_mode = mode.to_string();
+                    save = true;
+                    if mode == "android" {
+                        // Android (Huawei Share direct) takes the card: stop AWDL
+                        // but keep the WinUSB binding so the vendor driver is not
+                        // reloaded (rtwlanu.sys divide-by-zero on hand-back).
+                        s.stop();
+                    } else if should_resume_after_quit(s.effective_mode(), false) {
+                        s.start(false);
+                    }
                 }
             }
             "card-manual" => {
