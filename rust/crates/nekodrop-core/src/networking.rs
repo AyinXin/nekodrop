@@ -649,7 +649,10 @@ mod tests {
         ];
         assert_eq!(choose(&own, None).as_deref(), Some("192.168.0.50"));
 
-        // Even without an on-link gateway, nekodrop TAP ranks 1 (ahead of off-link gw rank 2 and plain rank 3).
+        // Even without an on-link gateway, nekodrop TAP keeps its place ahead of
+        // off-link gateway (rank 2) and plain (rank 3) candidates. The android
+        // peer mode's Wi-Fi Direct GO ranks 0, above everything, but no GO is
+        // in this list.
         let own_no_gw = vec![
             cand(
                 "Ethernet",
@@ -666,8 +669,8 @@ mod tests {
         ];
         let ranked = rank_lan_candidates(&own_no_gw);
         assert_eq!(ranked[0].interface_name, "nekodrop");
-        assert_eq!(ranked[0].rank, 1);
-        assert_eq!(ranked[1].rank, 2);
+        assert_eq!(ranked[0].rank, 2);
+        assert_eq!(ranked[1].rank, 3);
     }
 
     #[test]
