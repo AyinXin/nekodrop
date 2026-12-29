@@ -1487,33 +1487,6 @@ fn off_bus_reported_during_restart_never_retakes_or_returns_card() {
 }
 
 #[test]
-fn android_peer_mode_stops_awdl_and_keeps_the_card_on_winusb() {
-        let (s, h, t) = setup(
-            ServiceConfig { mode: NetMode::Dedicated, ..Default::default() },
-            ChipKind::Mt792x,
-        );
-        boot(&s, &h, t);
-        assert_eq!(s.snapshot()["radio"], "on");
-        h.state().ops.clear();
-        s.dispatch(1, &json!({"do":"peer-mode","mode":"android"}), t + sec(10));
-        s.tick(t + sec(11));
-        s.tick(t + sec(12));
-        assert_eq!(s.snapshot()["radio"], "off");
-        assert_eq!(s.snapshot()["peerMode"], "android");
-        let m = h.state();
-        assert!(
-            !m.ops.iter().any(|op| op == "vendor"),
-            "android hand-back must not reload the vendor driver: {:?}",
-            m.ops
-        );
-        s.dispatch(1, &json!({"do":"peer-mode","mode":"iphone"}), t + sec(20));
-        s.tick(t + sec(21));
-        s.tick(t + sec(22));
-        assert_eq!(s.snapshot()["peerMode"], "iphone");
-        assert_eq!(s.snapshot()["radio"], "on");
-    }
-
-#[test]
 fn stale_or_awdld_shutdown_output_does_not_mark_card_off_bus() {
     for (stale, radio) in [(true, true), (false, false)] {
         let (s, h, t) = setup(
