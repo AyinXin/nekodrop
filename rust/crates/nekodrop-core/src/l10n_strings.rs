@@ -164,7 +164,7 @@ pub static STRINGS: &[(&str, &str, &str)] = &[
     ("send.more", "打开主窗口", "Open main window"),
     ("peer.iphone", "iPhone 专用", "iPhone mode"),
     ("peer.android", "安卓专用", "Android mode"),
-    ("peer.androidHint", "安卓直连已开启：让手机连入下方热点即可互传；切回「iPhone 专用」恢复。", "Android direct link is on: join the hotspot below with your phone; switch back to iPhone mode to resume."),
+    ("peer.androidHint", "手机连入下方热点后即可互传", "Have your phone join the hotspot below to share."),
     ("pill.ready", "已就绪", "Ready to share"),
     ("pill.airPaused", "AirDrop 已暂停", "AirDrop paused"),
     ("aid.tpmIncomplete", "TPM 身份资料不完整。请在“账号”中完成登录，或关闭“Apple ID 与联系人”以允许所有人发送。", "TPM identity incomplete. In Accounts, sign in or turn off Apple ID and Contacts Only to allow everyone to send."),

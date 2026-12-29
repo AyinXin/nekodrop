@@ -161,7 +161,7 @@
   "send.more": "주요 창문 열기",
   "peer.iphone": "iPhone 전용",
   "peer.android": "Android 전용",
-  "peer.androidHint": "Android 직접 연결이 활성화되었습니다: 아래 핫스팟에 휴대전화를 연결하세요. iPhone 전용으로 돌아가면 재개됩니다.",
+  "peer.androidHint": "휴대전화를 아래 핫스팟에 연결하면 전송할 수 있습니다.",
   "pill.airPaused": "AirDrop 중지됨",
   "aid.tpmIncomplete": "TPM 신원 정보가 불완전합니다. 계정에서 로그인하거나 ‘Apple ID 및 연락처 만’을 꺼서 모든 사람에게서 받도록 하세요.",
   "aid.airCertificate": "AirDrop 인증서를 불러올 수 없습니다. 계정 설정과 진단 로그를 확인하세요.",

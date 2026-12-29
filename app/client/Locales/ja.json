@@ -161,7 +161,7 @@
   "send.more": "メインウィンドウを開く",
   "peer.iphone": "iPhone 専用",
   "peer.android": "Android 専用",
-  "peer.androidHint": "Androidの直接接続が有効です：下のホットスポットにスマホを接続してください。iPhone専用に戻すと再開します。",
+  "peer.androidHint": "下のホットスポットにスマホを接続すると転送できます。",
   "pill.airPaused": "AirDrop 停止中",
   "aid.tpmIncomplete": "TPM の本人確認情報が不完全です。「アカウント」でサインインするか、「Apple ID と連絡先のみ」をオフにしてすべての人からの受信を許可してください。",
   "aid.airCertificate": "AirDrop の証明書を読み込めません。「アカウント」の設定と診断ログを確認してください。",

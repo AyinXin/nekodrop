@@ -888,10 +888,13 @@ impl Ui {
         if self.state.peer_mode == "android" {
             let ssid = self.state.wifi["apSsid"].as_str().unwrap_or_default();
             let psk = self.state.wifi["apPsk"].as_str().unwrap_or_default();
-            let detail = if ssid.is_empty() {
-                L::t("peer.androidHint")
+            let on = self.state.wifi["apState"].as_str() == Some("on");
+            // The hint box fits exactly two 15px lines: keep the sentence and
+            // the credentials to one line each, never more.
+            let detail = if on && !ssid.is_empty() {
+                format!("{}\n{}  ·  {}", L::t("peer.androidHint"), ssid, psk)
             } else {
-                format!("{}\n{} / {}", L::t("peer.androidHint"), ssid, psk)
+                L::t("peer.androidHint")
             };
             return Some((L::t("peer.android"), detail, SUB));
         }

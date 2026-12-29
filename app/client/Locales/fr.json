@@ -161,7 +161,7 @@
   "send.more": "Ouvrir la fenêtre principale",
   "peer.iphone": "Mode iPhone",
   "peer.android": "Mode Android",
-  "peer.androidHint": "Le lien direct Android est actif : connectez votre téléphone au hotspot ci-dessous ; revenez en mode iPhone pour reprendre.",
+  "peer.androidHint": "Connectez votre téléphone au hotspot ci-dessous pour partager.",
   "pill.airPaused": "AirDrop en pause",
   "aid.tpmIncomplete": "Identité TPM incomplète. Dans Comptes, connectez-vous ou désactivez « Apple ID et contacts uniquement » pour accepter tout le monde.",
   "aid.airCertificate": "AirDrop ne peut pas charger le certificat. Vérifiez Comptes et le journal de diagnostic.",

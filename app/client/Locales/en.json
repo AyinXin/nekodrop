@@ -161,7 +161,7 @@
   "send.more": "Open main window",
   "peer.iphone": "iPhone mode",
   "peer.android": "Android mode",
-  "peer.androidHint": "Android direct link is on: join the hotspot below with your phone; switch back to iPhone mode to resume.",
+  "peer.androidHint": "Have your phone join the hotspot below to share.",
   "pill.airPaused": "AirDrop paused",
   "aid.tpmIncomplete": "TPM identity incomplete. In Accounts, sign in or turn off Apple ID and Contacts Only to allow everyone to send.",
   "aid.airCertificate": "AirDrop could not load its certificate. Check Accounts and the diagnostic log.",
