@@ -12,10 +12,14 @@
 #include "RadiotapBuilder.h"
 #include "SelectedChannel.h"
 #include "SignalStop.h"
+// devourer's sta headers are written against GCC/Clang; MSVC flags a few of
+// their constant-mask casts (C4310) and an unused parameter (C4100) as
+// warnings, and the radio target builds with /W4 /WX. Suppress those for the
+// includes only: this file's own code stays fully warned.
+#pragma warning(push)
+#pragma warning(disable : 4100 4310 4244 4245 4267 4365 4018 4389 4127)
 #include "sta/BssTable.h"
 #include "sta/Ccmp.h"
-#pragma warning(push)
-#pragma warning(disable : 4100)
 #include "sta/StationSm.h"
 #pragma warning(pop)
 
