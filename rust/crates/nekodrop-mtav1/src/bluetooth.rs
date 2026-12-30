@@ -12,6 +12,7 @@ use crate::crypto::{
     CATSHARE_COMPAT_VERSION, CHAR_P2P_UUID,
 };
 use crate::offer_resend::{deliver, OfferResend, NEVER_JOINED};
+use crate::radio_link::{direct_join_cmd, RadioLink, DIRECT_TAP_IP};
 use crate::protocol::{
     is_v2_adv_service_data, parse_service_data_16, MtaV1Accumulator, MtaV1Sighting, RawBleFrame,
     UUID_CHAR_9896_U128, UUID_CHAR_9897_U128, UUID_CHAR_9954_U128, UUID_SVC_9955_U128,
@@ -288,6 +289,7 @@ struct ReceiveContext {
     cancel: Arc<AtomicBool>,
     rx_busy: Arc<AtomicBool>,
     radio_gate: Arc<ServiceRadioGate>,
+    link: Option<Arc<RadioLink>>,
     jobs: Arc<Mutex<HashMap<String, ActiveJob>>>,
 }
 
@@ -332,52 +334,125 @@ fn run_receive_job(ctx: ReceiveContext, ask_rx: mpsc::Receiver<bool>) {
         rx_busy: Arc::clone(&ctx.rx_busy),
     };
 
-    match ctx
-        .radio_gate
-        .wait_until_windows_owns_wifi(&ctx.cancel, Duration::from_secs(15))
-    {
-        Ok(true) => {
-            let _ = wait_for_wifi_adapter_present(&ctx.cancel, Duration::from_secs(8));
-            if ctx.cancel.load(Ordering::Relaxed) {
-                ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
-                return;
-            }
-            thread::sleep(Duration::from_millis(500));
+    let direct = ctx.link.as_ref().filter(|l| l.devourer_direct()).cloned();
+    let mut direct_job = false;
+    let host: String;
+    let mut sta: Option<WifiStaSession> = None;
+    if let Some(link) = direct {
+        // The service's devourer station joins the phone's WLAN Direct group.
+        direct_job = true;
+        if !link.send(&direct_join_cmd(&ctx.p2p)) {
+            println!(
+                "{}",
+                json!({"event": "lost", "id": ctx.rx_id, "rxStage": "setup", "reason": "the WLAN Direct radio is unavailable"})
+            );
+            ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
+            return;
         }
-        Ok(false) => {}
-        Err(e) => {
-            let reason = if ctx.cancel.load(Ordering::Relaxed) {
-                "cancelled".to_owned()
-            } else {
-                e
-            };
+        let want_ssid = ctx.p2p.ssid.clone();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut joined = false;
+        while !ctx.cancel.load(Ordering::Relaxed) && Instant::now() < deadline {
+            if let Some(s) = link.snapshot() {
+                if s["mtaDirect"] == true && s["ssid"].as_str() == Some(want_ssid.as_str()) {
+                    if s["wifi"] == "connected" {
+                        joined = true;
+                        break;
+                    }
+                    if s["wifi"] == "failed" || s["radio"] == "error" {
+                        break;
+                    }
+                }
+            }
+            thread::sleep(Duration::from_millis(150));
+        }
+        let mut reason: &'static str = if joined {
+            ""
+        } else if ctx.cancel.load(Ordering::Relaxed) {
+            "cancelled"
+        } else {
+            "the phone's WLAN Direct group did not come up"
+        };
+        // The phone's DHCP server leases the TAP an address; its gateway is
+        // the group owner the transfer connects to.
+        let mut gateway = None;
+        if joined {
+            let lease_deadline = Instant::now() + Duration::from_secs(15);
+            loop {
+                if ctx.cancel.load(Ordering::Relaxed) {
+                    reason = "cancelled";
+                    break;
+                }
+                if let Some(ip) = crate::wfd::tap_gateway_ip() {
+                    gateway = Some(ip);
+                    break;
+                }
+                if Instant::now() >= lease_deadline {
+                    reason = "the phone's group did not assign an address";
+                    break;
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+        }
+        let Some(gateway) = gateway else {
+            let _ = link.send(&json!({"do": "mta-direct-leave"}));
             println!(
                 "{}",
                 json!({"event": "lost", "id": ctx.rx_id, "rxStage": "setup", "reason": reason})
             );
             ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
             return;
+        };
+        host = gateway.to_string();
+    } else {
+        match ctx
+            .radio_gate
+            .wait_until_windows_owns_wifi(&ctx.cancel, Duration::from_secs(15))
+        {
+            Ok(true) => {
+                let _ = wait_for_wifi_adapter_present(&ctx.cancel, Duration::from_secs(8));
+                if ctx.cancel.load(Ordering::Relaxed) {
+                    ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
+                    return;
+                }
+                thread::sleep(Duration::from_millis(500));
+            }
+            Ok(false) => {}
+            Err(e) => {
+                let reason = if ctx.cancel.load(Ordering::Relaxed) {
+                    "cancelled".to_owned()
+                } else {
+                    e
+                };
+                println!(
+                    "{}",
+                    json!({"event": "lost", "id": ctx.rx_id, "rxStage": "setup", "reason": reason})
+                );
+                ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
+                return;
+            }
         }
+
+        let session = match WifiStaSession::connect(&ctx.p2p.ssid, &ctx.p2p.psk, &ctx.cancel) {
+            Ok(s) => s,
+            Err(e) => {
+                let reason = if ctx.cancel.load(Ordering::Relaxed) {
+                    "cancelled".to_owned()
+                } else {
+                    e.reason
+                };
+                println!(
+                    "{}",
+                    json!({"event": "lost", "id": ctx.rx_id, "rxStage": e.stage, "reason": reason})
+                );
+                ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
+                return;
+            }
+        };
+        host = session.gateway_ip.to_string();
+        sta = Some(session);
     }
 
-    let sta = match WifiStaSession::connect(&ctx.p2p.ssid, &ctx.p2p.psk, &ctx.cancel) {
-        Ok(s) => s,
-        Err(e) => {
-            let reason = if ctx.cancel.load(Ordering::Relaxed) {
-                "cancelled".to_owned()
-            } else {
-                e.reason
-            };
-            println!(
-                "{}",
-                json!({"event": "lost", "id": ctx.rx_id, "rxStage": e.stage, "reason": reason})
-            );
-            ctx.jobs.lock().unwrap().remove(&ctx.rx_id);
-            return;
-        }
-    };
-
-    let host = sta.gateway_ip.to_string();
     eprintln!("mtav1: rx sta ready id={} gw={host} port={}", ctx.rx_id, ctx.p2p.port);
     let ask_id = ctx.rx_id.clone();
     let folder_str = ctx.save_folder.to_string_lossy().into_owned();
@@ -452,6 +527,13 @@ fn run_receive_job(ctx: ReceiveContext, ask_rx: mpsc::Receiver<bool>) {
     );
 
     drop(sta);
+    if direct_job {
+        if let Some(link) = &ctx.link {
+            if link.send(&json!({"do": "mta-direct-leave"})) {
+                eprintln!("mtav1: left the phone's WLAN Direct group id={}", ctx.rx_id);
+            }
+        }
+    }
     let _ = jobs_for_ask.lock().unwrap().remove(&ctx.rx_id);
 
     match res {
@@ -1083,6 +1165,15 @@ enum OutgoingPayload {
     Urls(Vec<String>),
 }
 
+fn channel_frequency_mhz(ch: u8) -> Option<u32> {
+    match ch {
+        1..=13 => Some(2407 + 5 * ch as u32),
+        14 => Some(2484),
+        36..=177 => Some(5000 + 5 * ch as u32),
+        _ => None,
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_send_job(
     id: String,
@@ -1092,6 +1183,7 @@ fn run_send_job(
     payload: OutgoingPayload,
     cancel: Arc<AtomicBool>,
     radio_gate: Arc<ServiceRadioGate>,
+    link: Option<Arc<RadioLink>>,
     stage: &mut &'static str,
 ) -> SendOutcome {
     struct SendBusyGuard {
@@ -1113,15 +1205,22 @@ fn run_send_job(
         return SendOutcome::Cancelled;
     }
 
+    // RTL8812CU android mode: the service's devourer radio is the group owner
+    // and keeps the card the whole time; no Windows Wi-Fi handback happens.
+    let direct = radio_gate.direct() || link.as_ref().is_some_and(|l| l.devourer_direct());
+
     // Acquire the GATT session before Wi-Fi Direct starts using airtime.
     let pending_gatt = MtaGattSession::spawn_open(ble_address, addr_type);
 
-    *stage = "handoff";
-    let handback_waited = match radio_gate.wait_until_windows_owns_wifi(&cancel, Duration::from_secs(15)) {
-        Ok(w) => w,
-        Err(e) if e == "cancelled" => return SendOutcome::Cancelled,
-        Err(e) => return SendOutcome::Failed(e),
-    };
+    let mut handback_waited = false;
+    if !direct {
+        *stage = "handoff";
+        handback_waited = match radio_gate.wait_until_windows_owns_wifi(&cancel, Duration::from_secs(15)) {
+            Ok(w) => w,
+            Err(e) if e == "cancelled" => return SendOutcome::Cancelled,
+            Err(e) => return SendOutcome::Failed(e),
+        };
+    }
 
     *stage = "prepare";
     let prepared = match match payload {
@@ -1144,7 +1243,9 @@ fn run_send_job(
         }
         thread::sleep(Duration::from_millis(500));
     }
-    wait_for_wfd_adapters_down(Duration::from_secs(2));
+    if !direct {
+        wait_for_wfd_adapters_down(Duration::from_secs(2));
+    }
 
     *stage = "gatt";
     let gatt_session = match pending_gatt.wait(&cancel) {
@@ -1172,6 +1273,89 @@ fn run_send_job(
         }
     }
 
+    if direct {
+        let Some(link) = link.as_ref() else {
+            return SendOutcome::Failed("the WLAN Direct radio is unavailable".into());
+        };
+        *stage = "wifi-direct";
+        let Some(ap) = link.wait_until(&cancel, Duration::from_secs(10), |s| {
+            s["apState"] == "on"
+                && !s["apSsid"].as_str().unwrap_or_default().is_empty()
+                && !s["apBssid"].as_str().unwrap_or_default().is_empty()
+        }) else {
+            return if cancel.load(Ordering::Relaxed) {
+                SendOutcome::Cancelled
+            } else {
+                SendOutcome::Failed("the WLAN Direct group owner is not ready".into())
+            };
+        };
+        let go_ssid = ap["apSsid"].as_str().unwrap_or_default().to_owned();
+        let go_psk = ap["apPsk"].as_str().unwrap_or_default().to_owned();
+        let go_mac = ap["apBssid"].as_str().unwrap_or_default().to_owned();
+        let go_freq = channel_frequency_mhz(ap["channel"].as_u64().unwrap_or(6) as u8);
+        let progress_id = id.clone();
+        let tap_ip = std::net::IpAddr::V4(std::net::Ipv4Addr::from(DIRECT_TAP_IP));
+        *stage = "server";
+        let server = match SenderServer::start(
+            device_name,
+            sender_id(),
+            prepared,
+            &[tap_ip],
+            Arc::new(move |local| local == tap_ip),
+            Arc::clone(&cancel),
+            Arc::new(move |done, total| {
+                send_event(
+                    &progress_id,
+                    "sending",
+                    json!({"done": done, "total": total}),
+                );
+            }),
+        ) {
+            Ok(s) => s,
+            Err(e) => return SendOutcome::Failed(e),
+        };
+        eprintln!(
+            "mtav1: devourer group owner ready ssid_len={} port={}",
+            go_ssid.len(),
+            server.port
+        );
+        if cancel.load(Ordering::Relaxed) {
+            return SendOutcome::Cancelled;
+        }
+        *stage = "negotiate";
+        let offer = GroupOffer {
+            ssid: go_ssid,
+            psk: go_psk,
+            mac: go_mac,
+            port: server.port,
+            freq: go_freq,
+        };
+        if let Err(e) = gatt_session.write_p2p_credentials(offer.clone()) {
+            return SendOutcome::Failed(e);
+        }
+        *stage = "transfer";
+        send_event(&id, "asking", json!({"total": total_size}));
+        let joined = Arc::new(AtomicBool::new(false));
+        let joined_link = Arc::clone(link);
+        let outcome = deliver(
+            &server,
+            &cancel,
+            Duration::from_secs(120),
+            OfferResend::new(Instant::now()),
+            &joined,
+            move || {
+                joined_link.snapshot().is_some_and(|s| {
+                    !s["apClient"].as_str().unwrap_or_default().is_empty()
+                })
+            },
+            gatt_session,
+            |gatt, attempt| gatt.offer_again(offer.clone(), attempt, &joined),
+        );
+        if matches!(&outcome, SendOutcome::Failed(why) if why == NEVER_JOINED) {
+            *stage = "join";
+        }
+        return outcome;
+    }
     *stage = "wifi-direct";
     let before = list_wifi_adapters();
     let req_ssid = generate_random_ssid();
@@ -1355,6 +1539,7 @@ pub fn run_with_args(args: &[String]) -> Result<()> {
     let mut device_name = parse_device_name(args);
     let save_folder = parse_save_folder(args);
     let radio_gate = Arc::new(ServiceRadioGate::new());
+    let radio_link: Option<Arc<RadioLink>> = RadioLink::connect();
     let mut discoverable = false;
     let mut take_all = false;
     let mut watcher: Option<BluetoothLEAdvertisementWatcher> = None;
@@ -1557,6 +1742,7 @@ pub fn run_with_args(args: &[String]) -> Result<()> {
                     cancel,
                     rx_busy: Arc::clone(&rx_busy),
                     radio_gate: Arc::clone(&radio_gate),
+                    link: radio_link.clone(),
                     jobs: Arc::clone(&active_jobs),
                 };
                 thread::spawn(move || run_receive_job(ctx, ask_rx));
@@ -1624,6 +1810,7 @@ pub fn run_with_args(args: &[String]) -> Result<()> {
                         let addr_type = peer.addr_type;
                         let name_copy = device_name.clone();
                         let gate_ref = Arc::clone(&radio_gate);
+                        let link_ref = radio_link.clone();
                         send_event(&id, "connecting", json!({}));
                         thread::spawn(move || {
                             let mut stage = "setup";
@@ -1635,6 +1822,7 @@ pub fn run_with_args(args: &[String]) -> Result<()> {
                                 payload,
                                 cancel,
                                 gate_ref,
+                                link_ref,
                                 &mut stage,
                             );
                             busy.store(false, Ordering::Release);

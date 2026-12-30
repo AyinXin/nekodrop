@@ -19,6 +19,8 @@ pub mod protocol;
 pub mod selftest;
 pub mod transfer;
 #[cfg(windows)]
+mod radio_link;
+#[cfg(windows)]
 mod wfd;
 #[cfg(windows)]
 mod wifi_sta;

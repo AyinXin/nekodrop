@@ -135,7 +135,7 @@ pub trait HardwareBackend: Send + Sync {
         instance: &str,
     ) -> Result<String>;
     /// Writes `ap.conf` for the devourer WLAN Direct group owner (android
-    /// peer mode) and returns its path.
+    /// peer mode) on `channel` and returns its path.
     fn ap(
         &self,
         _ssid: &str,
@@ -143,6 +143,7 @@ pub trait HardwareBackend: Send + Sync {
         _cfg: &ServiceConfig,
         _instance: &str,
         _tap: Option<&Adapter>,
+        _channel: i32,
     ) -> Result<String> {
         Err("this radio backend cannot host a WLAN Direct access point".into())
     }
@@ -252,6 +253,13 @@ struct SupervisorRuntime {
     ap: Option<crate::wfd_ap::ApSession>,
     ap_ssid: String,
     ap_psk: String,
+    /// The WLAN Direct group owner's BSSID and the station joined to it, as
+    /// the devourer AP engine reports them ("event: ap-started" / "ap-station").
+    ap_bssid: String,
+    ap_client: String,
+    /// The devourer station is joined to a phone's WLAN Direct group for MTA
+    /// v1; the emitted group owner is paused until that join ends.
+    mta_direct: bool,
     /// The RTL8812CU radio process hosts the WLAN Direct group owner
     /// (`--ap-config ap.conf`) instead of Windows' WinRT publisher.
     ap_radio: bool,
@@ -329,6 +337,9 @@ impl SupervisorRuntime {
             ap: None,
             ap_ssid: String::new(),
             ap_psk: String::new(),
+            ap_bssid: String::new(),
+            ap_client: String::new(),
+            mta_direct: false,
             ap_radio: false,
         }
     }
@@ -483,6 +494,9 @@ impl SupervisorInner {
         }
         self.rt.ap_ssid.clear();
         self.rt.ap_psk.clear();
+        self.rt.ap_bssid.clear();
+        self.rt.ap_client.clear();
+        self.rt.mta_direct = false;
     }
     fn ap_fields(&self) -> (String, String, String) {
         if let Some(session) = &self.rt.ap {
@@ -744,6 +758,9 @@ impl SupervisorInner {
             "apSsid": ap_ssid,
             "apPsk": ap_psk,
             "apState": ap_state,
+            "apBssid": self.rt.ap_bssid,
+            "apClient": self.rt.ap_client,
+            "mtaDirect": self.rt.mta_direct,
             "modeChanging": self.mode_changing,
             "stationRetained": self.rt.retained,
             "effectiveMode": self.effective_mode().as_wire_str(),
@@ -1204,7 +1221,7 @@ impl Supervisor {
             "hold-radio" => {
                 if on.unwrap_or(false) {
                     s.radio_holds.insert(id);
-                    if s.effective_mode() == NetMode::OnDemand && s.rt.wanted {
+                    if s.effective_mode() == NetMode::OnDemand && s.rt.wanted && !s.rtl_ap() {
                         s.stop();
                     } else {
                         return replies;
@@ -1384,9 +1401,32 @@ impl Supervisor {
             "wifi-disconnect" => {
                 if s.windows_wlan_active() {
                     s.windows_disconnect()
+                } else if s.rt.mta_direct {
+                    s.mta_direct_leave();
                 } else {
                     s.disconnect()
                 }
+            }
+            "mta-direct-join" => {
+                // The phone's WLAN Direct group owner credentials arrive over
+                // BLE GATT; the devourer station joins it and the emitted AP is
+                // paused meanwhile (mta-direct-leave brings it back).
+                let why = s.mta_direct_join(
+                    ssid,
+                    cmd["psk"].as_str().unwrap_or_default(),
+                    cmd["mac"].as_str().unwrap_or_default(),
+                    cmd["freq"].as_u64().map(|v| v as u32),
+                );
+                if why.is_empty() {
+                    save = true;
+                }
+                replies.push(json!({"event":"mta-direct","ok":why.is_empty(),"error":why}));
+            }
+            "mta-direct-leave" => {
+                if s.rt.mta_direct {
+                    s.mta_direct_leave();
+                }
+                replies.push(json!({"event":"mta-direct","ok":true}));
             }
             "idle-seconds" => {
                 if let Some(v) = cmd["seconds"].as_i64() {

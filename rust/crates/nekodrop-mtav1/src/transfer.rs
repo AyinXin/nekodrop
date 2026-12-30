@@ -57,6 +57,18 @@ struct ServiceRadioState {
     effective_mode: Option<String>,
     radio: Option<String>,
     mode_changing: bool,
+    peer_mode: Option<String>,
+    station_switch: bool,
+}
+
+/// RTL8812CU android mode: the service's devourer radio hosts the WLAN Direct
+/// group owner and joins phone groups itself, so the card is never handed to
+/// Windows and the AirDrop mode rules for Windows-owned Wi-Fi do not apply.
+fn direct_wlan(st: &ServiceRadioState) -> bool {
+    st.peer_mode.as_deref() == Some("android") && st.station_switch
+}
+fn radio_always_held(st: &ServiceRadioState) -> bool {
+    is_radio_always_held(st.effective_mode.as_deref()) && !direct_wlan(st)
 }
 
 /// Tracks sanitized `service_state` updates and coordinates waiting for Windows to own Wi-Fi.
@@ -79,7 +91,7 @@ impl ServiceRadioGate {
     /// Apply a `service_state` payload. Returns `true` if `is_concurrent()` changed.
     pub fn update(&self, msg: &serde_json::Value) -> bool {
         let mut guard = self.state.lock().unwrap();
-        let was_concurrent = is_radio_always_held(guard.effective_mode.as_deref());
+        let was_concurrent = radio_always_held(&guard);
         if let Some(mode) = msg["effectiveMode"]
             .as_str()
             .or_else(|| msg["mode"].as_str())
@@ -92,14 +104,26 @@ impl ServiceRadioGate {
         if let Some(changing) = msg["modeChanging"].as_bool() {
             guard.mode_changing = changing;
         }
-        let now_concurrent = is_radio_always_held(guard.effective_mode.as_deref());
+        if let Some(mode) = msg["peerMode"].as_str() {
+            guard.peer_mode = Some(mode.to_owned());
+        }
+        if let Some(on) = msg["stationSwitch"].as_bool() {
+            guard.station_switch = on;
+        }
+        let now_concurrent = radio_always_held(&guard);
         self.changed.notify_all();
         was_concurrent != now_concurrent
     }
 
     #[must_use]
     pub fn is_concurrent(&self) -> bool {
-        is_radio_always_held(self.state.lock().unwrap().effective_mode.as_deref())
+        radio_always_held(&self.state.lock().unwrap())
+    }
+
+    /// True when the service's devourer radio owns WLAN Direct directly.
+    #[must_use]
+    pub fn direct(&self) -> bool {
+        direct_wlan(&self.state.lock().unwrap())
     }
 
     /// Wait until Windows owns the Wi-Fi adapter (`radio == "off"` and `!mode_changing`).
@@ -116,6 +140,9 @@ impl ServiceRadioGate {
         loop {
             if cancel.load(Ordering::Relaxed) {
                 return Err("cancelled".into());
+            }
+            if direct_wlan(&guard) {
+                return Ok(false);
             }
             if is_radio_always_held(guard.effective_mode.as_deref()) {
                 return Err("mtav1_concurrent".into());

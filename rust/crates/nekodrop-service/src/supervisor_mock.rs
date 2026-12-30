@@ -271,7 +271,7 @@ impl HardwareBackend for MockHardwareBackend {
         self.record("apply-ipv4");
         Ok("sta.conf".into())
     }
-    fn ap(&self, ssid: &str, _: &str, _: &ServiceConfig, _: &str, _: Option<&Adapter>) -> Result<String> {
+    fn ap(&self, ssid: &str, _: &str, _: &ServiceConfig, _: &str, _: Option<&Adapter>, _: i32) -> Result<String> {
         self.record(&format!("ap:{ssid}"));
         Ok("ap.conf".into())
     }
@@ -1303,7 +1303,7 @@ fn control_contract() {
     let snapshot = s.snapshot();
     assert_eq!(snapshot["channelWidth"], 0);
     assert_eq!(snapshot["supportedWidths"], json!([20, 40, 80]));
-    let expected="event radio mode peerMode apSsid apPsk apState modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel supportedWidths channelWidth highThroughput dataPlaneAccel stationWifi6 radioSaved radioTrial supportedOptions keepWindowsMac keepBleBeaconDuringTransfer quickReleaseOnDemand idleSeconds card hardwareId manualCard manualModel wifi wifiCategory stationTapId detail deaf ssid scanning wifiError concurrentFallback concurrentSupported stationSwitch networks known";
+    let expected="event radio mode peerMode apSsid apPsk apState apBssid apClient mtaDirect modeChanging stationRetained effectiveMode channel country fastUnlock coexPlan pinChannel supportedWidths channelWidth highThroughput dataPlaneAccel stationWifi6 radioSaved radioTrial supportedOptions keepWindowsMac keepBleBeaconDuringTransfer quickReleaseOnDemand idleSeconds card hardwareId manualCard manualModel wifi wifiCategory stationTapId detail deaf ssid scanning wifiError concurrentFallback concurrentSupported stationSwitch networks known";
     assert_eq!(snapshot["keepBleBeaconDuringTransfer"], false);
     assert_eq!(
         snapshot.as_object().unwrap().len(),

@@ -168,6 +168,20 @@ pub fn set_ap_address(name: &str) -> bool {
         "gateway=none".into(),
     ])
 }
+/// Puts the station TAP back on DHCP. The WLAN Direct AP role leaves it with
+/// the static 192.168.99.1 address; a station join needs Windows' DHCP client
+/// to lease an address from the access point (or phone group owner) it joins.
+pub fn set_station_dhcp(a: &Adapter) {
+    let ap_address = a
+        .addresses
+        .iter()
+        .any(|(ip, _)| *ip == Ipv4Addr::new(192, 168, 99, 1));
+    if a.dhcp && !ap_address {
+        return;
+    }
+    netsh(dhcp_args(&a.name, "address"));
+    netsh(dhcp_args(&a.name, "dnsservers"));
+}
 pub fn dhcp_args(name: &str, what: &str) -> Vec<String> {
     vec![
         "set".into(),

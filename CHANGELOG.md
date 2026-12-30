@@ -6,6 +6,22 @@
 
 ---
 
+## v3.8.3 (Preview / 预览版)
+
+### 中文
+
+- 安卓专用模式下，RTL8812CU 的互传联盟 WLAN Direct 收发两个方向都改由 devourer 无线电完成：电脑当群主时内置 AP 引擎发信标并接入手机，手机当群主时内置站点引擎加入手机热点；互传联盟不再依赖 Windows 的 Wi-Fi Direct 热点。
+- 安卓专用模式下 Wi-Fi 页可用：连接 Wi-Fi 会暂停互传群主，断开后自动恢复；群主运行期间也能扫描附近的网络。
+- 群主 AP 的信道与 ap.conf 保持一致；切回站点模式时 TAP 网卡恢复 DHCP。
+
+### English
+
+- In Android peer mode the RTL8812CU handles both WLAN Direct directions for MTA v1 inside the devourer radio: the built-in AP engine beacons and accepts the phone when the PC is the group owner, and the built-in station engine joins the phone's group otherwise, instead of driving a Windows Wi-Fi Direct hotspot.
+- The Wi-Fi page works in Android peer mode: connecting to a network pauses the WLAN Direct group owner and disconnecting resumes it; scanning also works while the group owner is up.
+- The group owner channel now matches its ap.conf, and the TAP adapter returns to DHCP when switching back to station mode.
+
+---
+
 ## v3.8.2 (Preview / 预览版)
 
 ### 中文

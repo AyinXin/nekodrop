@@ -13,6 +13,7 @@
 // and the AES key wrap added for msg3. Single station only (the harness and
 // docs/ap-mode.md scope); GTK rekey and power-save buffering are out of scope.
 #include "ap_engine.h"
+#include "wifi_engine.h"
 #include "win_crypto.h"
 #include "tap.h"
 #include "logger.h"
@@ -26,6 +27,7 @@
 // parameters); suppress for the includes only, this file stays warned.
 #pragma warning(push)
 #pragma warning(disable : 4100 4310 4244 4245 4267 4365 4018 4389 4127)
+#include "sta/BssTable.h"
 #include "sta/Ccmp.h"
 #include "sta/Dot11.h"
 #include "sta/Eapol.h"
@@ -86,6 +88,30 @@ TapAdapter g_tap;
 bool g_tap_open = false;
 std::atomic<bool> g_tap_stop{false};
 
+// ---- Wi-Fi page scans while the group owner runs ----------------------------
+// The service's "scan[ <ssid hex>]" reaches the stdin thread in wifi_engine.cpp;
+// the main loop below consumes it. A beaconing chip cannot listen on another
+// channel, so the sweep stops the beacon first and starts it again afterwards;
+// results go out as the same "event: bss" / "scan-done" lines the station and
+// AWDL modes emit, which the service already parses.
+constexpr uint8_t kScanChannels[] = {
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    36, 40, 44, 48, 52, 56, 60, 64,
+    100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
+    149, 153, 157, 161, 165};
+struct ScanBss {
+  std::array<uint8_t, 6> bssid{};
+  std::string ssid;
+  uint8_t channel = 0;
+  int8_t dbm = -128;
+  std::string security;
+};
+std::mutex g_scan_mu;
+std::atomic<bool> g_scanning{false};
+std::atomic<uint8_t> g_scan_chan{0};
+std::vector<ScanBss> g_scan_bss;
+std::vector<uint8_t> g_beacon_frame;
+
 std::string mac_text(const uint8_t m[6]) {
   char b[20];
   std::snprintf(b, sizeof b, "%02x:%02x:%02x:%02x:%02x:%02x", m[0], m[1], m[2],
@@ -102,6 +128,63 @@ std::string hex_text(const std::string& s) {
     out.push_back(kHex[c & 15]);
   }
   return out;
+}
+
+int8_t rssi_dbm(uint8_t raw) {
+  if (raw == 0) return -128;
+  const int dbm = (int)raw - 110;
+  return (int8_t)(dbm < -128 ? -128 : (dbm > 127 ? 127 : dbm));
+}
+
+// Same mapping the station engine reports, so the Wi-Fi page labels networks
+// identically whichever radio mode scanned them.
+std::string security_of(const devourer::sta::BssInfo& b) {
+  if (b.has_rsn && b.rsn.valid) {
+    const uint32_t m = b.rsn.akm_mask;
+    const bool psk = (m & ((1u << 2) | (1u << 6))) != 0;
+    const bool sae = (m & (1u << 8)) != 0;
+    const bool owe = (m & (1u << 18)) != 0;
+    const bool dot1x = (m & ((1u << 1) | (1u << 5))) != 0;
+    if (psk && sae) return "wpa2/3-psk";
+    if (sae) return "wpa3-sae";
+    if (psk) return "wpa2-psk";
+    if (dot1x) return "802.1x";
+    if (owe) return "owe";
+    return "rsn";
+  }
+  return b.privacy ? "wep" : "open";
+}
+
+// RX side of a running scan: beacons and probe responses go into the scan
+// table instead of the association handlers.
+void scan_rx_frame(const uint8_t* f, size_t len, int8_t dbm) {
+  if (f[0] != devourer::sta::kFcBeacon && f[0] != devourer::sta::kFcProbeResp)
+    return;
+  devourer::sta::BssInfo info;
+  if (!devourer::sta::parse_beacon(f, len, &info)) return;
+  const uint8_t rx_chan = g_scan_chan.load(std::memory_order_relaxed);
+  uint8_t channel = info.channel;
+  if (channel == 0) channel = rx_chan;
+  if (channel == 0) return;
+  const std::string sec = security_of(info);
+  std::lock_guard<std::mutex> l(g_scan_mu);
+  for (auto& b : g_scan_bss) {
+    if (std::memcmp(b.bssid.data(), info.bssid, 6) == 0) {
+      if (!info.ssid.empty()) b.ssid = info.ssid;
+      b.channel = channel;
+      b.dbm = dbm;
+      b.security = sec;
+      return;
+    }
+  }
+  if (g_scan_bss.size() >= 96) return;
+  ScanBss b;
+  std::memcpy(b.bssid.data(), info.bssid, 6);
+  b.ssid = info.ssid;
+  b.channel = channel;
+  b.dbm = dbm;
+  b.security = sec;
+  g_scan_bss.push_back(std::move(b));
 }
 
 uint16_t csum16(const uint8_t* d, size_t len) {
@@ -525,6 +608,10 @@ void on_rx(const Packet& p) {
   if (p.RxAtrib.fcs_present) len = len >= 4 ? len - 4 : 0;
   if (p.RxAtrib.crc_err || len < 24) return;
   try {
+    if (g_scanning.load(std::memory_order_relaxed)) {
+      scan_rx_frame(p.Data.data(), len, rssi_dbm(p.RxAtrib.rssi[0]));
+      return;
+    }
     rx_frame(p.Data.data(), len);
   } catch (...) {
   }
@@ -712,6 +799,7 @@ int run_ap(IRadio& radio, const std::string& ap_conf,
   g_rt_ack = devourer::build_stream_radiotap(devourer::parse_tx_mode_str("6M"), false);
   radio.SetMonitorChannel(SelectedChannel{g_chan, 0, CHANNEL_WIDTH_20});
   const std::vector<uint8_t> beacon = build_beacon();
+  g_beacon_frame = beacon;
   if (!radio.StartBeacon(beacon.data(), beacon.size(), (int)g_beacon_tu)) {
     logger->warn("radio: ap: beacon start failed");
     if (g_tap_open) {
@@ -735,6 +823,70 @@ int run_ap(IRadio& radio, const std::string& ap_conf,
                (int)g_chan, mac_text(g_bssid.data()));
 
   while (!g_devourer_should_stop) {
+    // The Wi-Fi page asked for a scan while the group owner is up: stop the
+    // beacon, sweep the channels like run_awdl_scan does, then resume the AP
+    // on its own channel. Stations see the beacon pause as a short gap.
+    std::string scan_hex;
+    if (take_scan_request(scan_hex)) {
+      std::string probe_ssid;
+      for (size_t i = 0; i + 1 < scan_hex.size() && probe_ssid.size() < 32; i += 2) {
+        char b[3] = {scan_hex[i], scan_hex[i + 1], 0};
+        char* end = nullptr;
+        const long v = std::strtol(b, &end, 16);
+        if (end != b + 2 || v < 0 || v > 255) {
+          probe_ssid.clear();
+          break;
+        }
+        probe_ssid.push_back((char)v);
+      }
+      {
+        std::lock_guard<std::mutex> l(g_scan_mu);
+        g_scan_bss.clear();
+      }
+      logger->warn("radio: event: scan-started");
+      for (int i = 0; i < 3; i++) {
+        if (radio.StopBeacon()) break;
+      }
+      g_scanning.store(true, std::memory_order_release);
+      devourer::sta::SeqCounter seq;
+      for (uint8_t ch : kScanChannels) {
+        radio.SetMonitorChannel(SelectedChannel{ch, 0, CHANNEL_WIDTH_20});
+        g_scan_chan.store(ch);
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        std::vector<uint8_t> m =
+            devourer::sta::build_probe_req(g_bssid.data(), probe_ssid, ch, ch > 14);
+        if (!m.empty() && !g_rt.empty()) {
+          devourer::sta::assign_seq(m, seq.next());
+          std::vector<uint8_t> f;
+          f.reserve(g_rt.size() + m.size());
+          f.insert(f.end(), g_rt.begin(), g_rt.end());
+          f.insert(f.end(), m.begin(), m.end());
+          radio.send_packet(f.data(), f.size());
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(85));
+      }
+      g_scan_chan.store(0);
+      radio.SetMonitorChannel(SelectedChannel{g_chan, 0, CHANNEL_WIDTH_20});
+      g_scanning.store(false, std::memory_order_release);
+      bool restarted = false;
+      for (int i = 0; i < 3 && !restarted; i++)
+        restarted =
+            radio.StartBeacon(g_beacon_frame.data(), g_beacon_frame.size(), (int)g_beacon_tu);
+      if (!restarted) logger->warn("radio: ap: beacon restart after scan failed");
+      std::vector<ScanBss> results;
+      {
+        std::lock_guard<std::mutex> l(g_scan_mu);
+        results.swap(g_scan_bss);
+      }
+      unsigned n = 0;
+      for (const auto& b : results) {
+        if (b.ssid.empty()) continue;
+        logger->warn("radio: event: bss {} {} {} {} {}", mac_text(b.bssid.data()),
+                     (int)b.channel, (int)b.dbm, b.security, hex_text(b.ssid));
+        n++;
+      }
+      logger->warn("radio: event: scan-done {}", n);
+    }
     std::vector<std::vector<uint8_t>> outgoing;
     {
       std::lock_guard<std::mutex> l(g_mu);

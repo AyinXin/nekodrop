@@ -70,12 +70,12 @@ pub fn sanitize_service_state(state: &Value) -> Value {
     let Some(obj) = state.as_object() else {
         return Value::Object(out);
     };
-    for key in ["radio", "mode", "effectiveMode", "wifi", "stationTapId", "card"] {
+    for key in ["radio", "mode", "effectiveMode", "wifi", "stationTapId", "card", "peerMode"] {
         if let Some(s) = obj.get(key).and_then(Value::as_str) {
             out.insert(key.into(), Value::String(s.into()));
         }
     }
-    for key in ["modeChanging", "deaf", "keepBleBeaconDuringTransfer"] {
+    for key in ["modeChanging", "deaf", "keepBleBeaconDuringTransfer", "stationSwitch"] {
         if let Some(b) = obj.get(key).and_then(Value::as_bool) {
             out.insert(key.into(), Value::Bool(b));
         }

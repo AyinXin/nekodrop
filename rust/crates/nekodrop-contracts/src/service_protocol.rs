@@ -47,6 +47,10 @@ pub mod commands {
     pub const WIFI_CONNECT: &str = "wifi-connect";
     pub const WIFI_DISCONNECT: &str = "wifi-disconnect";
     pub const WIFI_FORGET: &str = "wifi-forget";
+    /// Joins the phone's WLAN Direct group owner on the devourer station (MTA v1 receive).
+    pub const MTA_DIRECT_JOIN: &str = "mta-direct-join";
+    /// Leaves the phone's WLAN Direct group; the emitted group owner resumes.
+    pub const MTA_DIRECT_LEAVE: &str = "mta-direct-leave";
     pub const WIFI_CATEGORY: &str = "wifi-category";
     pub const WIFI_AUTO: &str = "wifi-auto";
     pub const LOGS: &str = "logs";

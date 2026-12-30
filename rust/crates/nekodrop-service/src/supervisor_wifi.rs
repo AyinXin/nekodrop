@@ -38,6 +38,7 @@ impl SupervisorInner {
     /// driver, so Wi-Fi management goes through the WLAN service directly.
     pub(super) fn windows_wlan_active(&self) -> bool {
         self.config.peer_mode == "android"
+            && !self.rtl_ap()
             && self.state == RadioState::Off
             && !self.mode_changing
             && !self.rt.shutdown
@@ -192,7 +193,10 @@ impl SupervisorInner {
         automatic: Option<WifiAp>,
         now: Instant,
     ) -> &'static str {
-        if self.effective_mode() != NetMode::Concurrent && !self.station_switch() {
+        if self.effective_mode() != NetMode::Concurrent
+            && !self.station_switch()
+            && !self.rtl_ap()
+        {
             return "needs concurrent mode";
         }
         let ssid = cmd["ssid"].as_str().unwrap_or("");
@@ -327,6 +331,7 @@ impl SupervisorInner {
         self.rt.auto_wifi_failures = 0;
         self.rt.pending_join = None;
         self.rt.user_off = false;
+        self.rt.mta_direct = false;
         self.wifi_error.clear();
         self.ssid = ssid.into();
         self.note(format!(
@@ -346,6 +351,7 @@ impl SupervisorInner {
     pub(super) fn disconnect(&mut self) {
         self.rt.user_off = true;
         self.rt.manual = false;
+        self.rt.mta_direct = false;
         self.rt.auto_wifi_failures = 0;
         self.rt.net = None;
         self.rt.pending_join = None;
@@ -354,6 +360,93 @@ impl SupervisorInner {
         self.wifi.clear();
         self.rt.joined = None;
         self.relaunch()
+    }
+    /// Joins the phone's WLAN Direct group owner for MTA v1 on the devourer
+    /// station (receive direction): the emitted group owner is paused while the
+    /// station is joined, and `mta_direct_leave` brings it back.
+    pub(super) fn mta_direct_join(
+        &mut self,
+        ssid: &str,
+        psk: &str,
+        mac: &str,
+        freq: Option<u32>,
+    ) -> String {
+        if !self.rtl_ap() {
+            return "this card does not join WLAN Direct groups on the radio".into();
+        }
+        if ssid.is_empty()
+            || ssid.len() > 32
+            || crate::wlan::has_line_break_or_null(ssid)
+            || crate::wlan::has_line_break_or_null(psk)
+        {
+            return "the phone sent an invalid WLAN Direct group".into();
+        }
+        let open = psk.is_empty();
+        if !open
+            && !((8..=63).contains(&psk.encode_utf16().count())
+                || (psk.len() == 64 && psk.bytes().all(|v| v.is_ascii_hexdigit())))
+        {
+            return "the phone sent an invalid WLAN Direct key".into();
+        }
+        if self.rt.net.is_some() && !self.rt.mta_direct {
+            return "Wi-Fi is in use".into();
+        }
+        let bssid = if mac.is_empty() {
+            String::new()
+        } else {
+            match normalize_bssid(mac) {
+                Some(b) => b,
+                None => return "the phone sent an invalid WLAN Direct address".into(),
+            }
+        };
+        let (pass, psk_hex) = if open {
+            (None, None)
+        } else if psk.len() == 64 && psk.bytes().all(|v| v.is_ascii_hexdigit()) {
+            (None, Some(psk.to_owned()))
+        } else {
+            (Some(psk.to_owned()), None)
+        };
+        let channel = freq.map(freq_to_channel).unwrap_or(0);
+        self.rt.net = Some(WlanNetwork {
+            ssid: ssid.into(),
+            bssid,
+            channel,
+            security: if open { String::from("open") } else { String::from("wpa2-psk") },
+            windows_gcmp256: false,
+            passphrase: pass,
+            psk_hex,
+            open,
+        });
+        self.rt.mta_direct = true;
+        self.rt.manual = false;
+        self.rt.user_off = false;
+        self.rt.pending_join = None;
+        self.rt.pending_scan = None;
+        self.rt.auto_wifi_failures = 0;
+        self.rt.failed.clear();
+        self.wifi_error.clear();
+        self.ssid = ssid.into();
+        self.note(format!(
+            "MTA v1: joining the phone's WLAN Direct group on channel {channel}"
+        ));
+        self.relaunch();
+        String::new()
+    }
+    /// Leaves the phone's WLAN Direct group; the emitted group owner resumes.
+    pub(super) fn mta_direct_leave(&mut self) {
+        if !self.rt.mta_direct && self.rt.net.is_none() {
+            return;
+        }
+        self.rt.mta_direct = false;
+        self.rt.net = None;
+        self.rt.manual = false;
+        self.ssid.clear();
+        self.wifi.clear();
+        self.rt.joined = None;
+        self.rt.confirmed = false;
+        self.rt.failed.clear();
+        self.wifi_error.clear();
+        self.relaunch();
     }
     pub(super) fn after_scan(&mut self, now: Instant, wired: bool) {
         self.scanning = false;
@@ -488,6 +581,26 @@ impl SupervisorInner {
         }
     }
 }
+fn freq_to_channel(mhz: u32) -> u8 {
+    match mhz {
+        2412..=2472 if (mhz - 2407) % 5 == 0 => ((mhz - 2407) / 5) as u8,
+        2484 => 14,
+        5180..=5885 if (mhz - 5000) % 5 == 0 => ((mhz - 5000) / 5) as u8,
+        _ => 0,
+    }
+}
+fn normalize_bssid(raw: &str) -> Option<String> {
+    let sep = raw.chars().filter(|c| *c == ':' || *c == '-').count();
+    if !(raw.len() == 12 || raw.len() == 17 && sep == 5) {
+        return None;
+    }
+    let hex: String = raw.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    if hex.len() != 12 {
+        return None;
+    }
+    let lower = hex.to_ascii_lowercase();
+    Some((0..6).map(|i| &lower[i * 2..i * 2 + 2]).collect::<Vec<_>>().join(":"))
+}
 impl Supervisor {
     pub(super) fn probe(&self, now: Instant) {
         let (id, joined, g) = {
@@ -497,6 +610,7 @@ impl Supervisor {
             };
             if !s.rt.station
                 || !s.rt.wanted
+                || s.rt.mta_direct
                 || s.mode_changing
                 || now.saturating_duration_since(j) < Duration::from_secs(20)
                 || s.rt.yield_until.is_some_and(|t| now < t)

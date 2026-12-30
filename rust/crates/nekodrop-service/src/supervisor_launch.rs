@@ -280,31 +280,7 @@ impl Supervisor {
             s.wifi = "failed".into();
             s.wifi_error = "a dedicated TAP-Windows adapter was not found".into()
         }
-        // Android peer mode on the RTL8812CU without a Wi-Fi network chosen:
-        // the devourer radio hosts the WLAN Direct group owner itself.
-        let ap_role = self.lock().rtl_ap() && net.is_none();
         let has_sta = sta.is_some();
-        let mut ap = None;
-        if ap_role && sta.is_none() {
-            match &tap {
-                Some(t) => {
-                    let (ssid, psk) = {
-                        let s = self.lock();
-                        (s.rt.ap_ssid.clone(), s.rt.ap_psk.clone())
-                    };
-                    if !ssid.is_empty() {
-                        ap = Some(self.hw.ap(&ssid, &psk, &cfg, &c.instance_id, Some(t))?);
-                    }
-                }
-                None => {
-                    let mut s = self.lock();
-                    s.rt.ap_radio = true;
-                    s.wifi_error = "a dedicated TAP-Windows adapter was not found".into();
-                    s.note("android peer mode: WLAN Direct needs a TAP adapter");
-                }
-            }
-        }
-
         let ch = radio_backends::chip_channel_for(
             c.profile.chip,
             if let Some(n) = net
@@ -319,6 +295,29 @@ impl Supervisor {
             },
             Some(&cfg.country),
         );
+        // Android peer mode on the RTL8812CU without a Wi-Fi network chosen:
+        // the devourer radio hosts the WLAN Direct group owner itself.
+        let ap_role = self.lock().rtl_ap() && net.is_none();
+        let mut ap = None;
+        if ap_role && sta.is_none() {
+            match &tap {
+                Some(t) => {
+                    let (ssid, psk) = {
+                        let s = self.lock();
+                        (s.rt.ap_ssid.clone(), s.rt.ap_psk.clone())
+                    };
+                    if !ssid.is_empty() {
+                        ap = Some(self.hw.ap(&ssid, &psk, &cfg, &c.instance_id, Some(t), ch)?);
+                    }
+                }
+                None => {
+                    let mut s = self.lock();
+                    s.rt.ap_radio = true;
+                    s.wifi_error = "a dedicated TAP-Windows adapter was not found".into();
+                    s.note("android peer mode: WLAN Direct needs a TAP adapter");
+                }
+            }
+        }
         let mut start = RadioStart::new(c.profile.clone(), ch);
         start.instance_id = Some(c.instance_id.clone());
         start.country = cfg.country;
@@ -352,6 +351,9 @@ impl Supervisor {
             s.rx_deaf.reset();
             s.rt.station = has_sta;
             s.rt.ap_radio = ap_role;
+            if !ap_role {
+                s.rt.ap_client.clear();
+            }
             self.save(&s)
         }
         self.log(&format!("starting {} on channel {ch}", launch.exe_name));

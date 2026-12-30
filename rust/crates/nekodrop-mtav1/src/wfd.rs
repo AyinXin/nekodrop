@@ -24,7 +24,8 @@ use windows::Security::Credentials::PasswordCredential;
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 use windows_sys::Win32::Foundation::ERROR_BUFFER_OVERFLOW;
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetAdaptersAddresses, GAA_FLAG_INCLUDE_PREFIX, IP_ADAPTER_ADDRESSES_LH,
+    GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_INCLUDE_PREFIX,
+    IP_ADAPTER_ADDRESSES_LH,
 };
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
@@ -529,6 +530,72 @@ pub fn list_wifi_adapters() -> Vec<WifiAdapterSnapshot> {
     }
 
     out
+}
+
+/// IPv4 gateway of the nekodrop TAP adapter: while the devourer station is
+/// joined to the phone's WLAN Direct group, this is the phone's group owner.
+#[must_use]
+pub fn tap_gateway_ip() -> Option<IpAddr> {
+    const NAMES: [&str; 3] = ["nekodrop", "nekodrop-tap", "nekodrop-tap-backup"];
+    let mut size: u32 = 16 * 1024;
+    let mut buf: Vec<u64> = vec![0u64; (size as usize).div_ceil(std::mem::size_of::<u64>())];
+    // SAFETY: `buf` is 8-byte aligned and sized by `size`.
+    let mut rc = unsafe {
+        GetAdaptersAddresses(
+            AF_INET as u32,
+            GAA_FLAG_INCLUDE_GATEWAYS,
+            std::ptr::null(),
+            buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>(),
+            &raw mut size,
+        )
+    };
+    if rc == ERROR_BUFFER_OVERFLOW {
+        buf.resize((size as usize).div_ceil(std::mem::size_of::<u64>()), 0);
+        // SAFETY: resized 8-byte-aligned buffer matches `size` returned by Windows.
+        rc = unsafe {
+            GetAdaptersAddresses(
+                AF_INET as u32,
+                GAA_FLAG_INCLUDE_GATEWAYS,
+                std::ptr::null(),
+                buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>(),
+                &raw mut size,
+            )
+        };
+    }
+    if rc != 0 {
+        return None;
+    }
+    let mut ptr = buf.as_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+    while !ptr.is_null() {
+        // SAFETY: linked list nodes live within `buf`.
+        let node = unsafe { &*ptr };
+        let name = pwstr_to_string(node.FriendlyName).to_ascii_lowercase();
+        if NAMES.iter().any(|n| *n == name) {
+            let mut gw = node.FirstGatewayAddress;
+            while !gw.is_null() {
+                // SAFETY: gateway nodes live inside `buf`.
+                let g = unsafe { &*gw };
+                let sa = g.Address.lpSockaddr;
+                if !sa.is_null() {
+                    // SAFETY: `sa_family` is the first field of `SOCKADDR`.
+                    let family = unsafe { (*sa).sa_family };
+                    if family == AF_INET {
+                        // SAFETY: `sa_family == AF_INET` guarantees `SOCKADDR_IN`.
+                        let sin = unsafe { sa.cast::<SOCKADDR_IN>().read_unaligned() };
+                        // SAFETY: `sin_addr.S_un.S_un_b` holds the 4 IPv4 octets.
+                        let octets = unsafe { sin.sin_addr.S_un.S_un_b };
+                        let ip = Ipv4Addr::new(octets.s_b1, octets.s_b2, octets.s_b3, octets.s_b4);
+                        if !ip.is_unspecified() {
+                            return Some(IpAddr::V4(ip));
+                        }
+                    }
+                }
+                gw = g.Next;
+            }
+        }
+        ptr = node.Next;
+    }
+    None
 }
 
 fn pwstr_to_string(ptr: *const u16) -> String {

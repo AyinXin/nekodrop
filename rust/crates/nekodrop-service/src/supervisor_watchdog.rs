@@ -56,6 +56,20 @@ fn event(text: &str) -> Value {
         "scan-started" | "scan-done" | "scan-interrupted" => {
             json!({"event":"scan","state":&kind[5..],"reason":arg})
         }
+        "ap-started" => {
+            let f: Vec<_> = arg.split(' ').collect();
+            if f.len() != 3 {
+                return Value::Null;
+            }
+            json!({"event":"ap_started","channel":f[1].parse::<i32>().ok(),"bssid":f[2]})
+        }
+        "ap-station" => {
+            let f: Vec<_> = arg.split(' ').collect();
+            if f.len() != 2 {
+                return Value::Null;
+            }
+            json!({"event":"ap_station","mac":f[0],"state":f[1]})
+        }
         _ => Value::Null,
     }
 }
@@ -438,6 +452,22 @@ impl Supervisor {
                 }
             }
             Some("wifi_yield") => s.rt.yield_until = Some(now + seconds(30)),
+            Some("ap_started") => {
+                if let Some(bssid) = v["bssid"].as_str() {
+                    s.rt.ap_bssid = bssid.to_owned();
+                    s.rt.ap_client.clear();
+                    changed = true;
+                }
+            }
+            Some("ap_station") => {
+                let mac = v["mac"].as_str().unwrap_or_default();
+                if v["state"] == "connected" {
+                    s.rt.ap_client = mac.to_owned();
+                } else if s.rt.ap_client.eq_ignore_ascii_case(mac) {
+                    s.rt.ap_client.clear();
+                }
+                changed = true;
+            }
             _ => {}
         }
         for ev in &parsed {
