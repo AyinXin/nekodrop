@@ -581,11 +581,11 @@ impl SupervisorInner {
         }
     }
 }
-fn freq_to_channel(mhz: u32) -> u8 {
+fn freq_to_channel(mhz: u32) -> i32 {
     match mhz {
-        2412..=2472 if (mhz - 2407) % 5 == 0 => ((mhz - 2407) / 5) as u8,
+        2412..=2472 if (mhz - 2407) % 5 == 0 => ((mhz - 2407) / 5) as i32,
         2484 => 14,
-        5180..=5885 if (mhz - 5000) % 5 == 0 => ((mhz - 5000) / 5) as u8,
+        5180..=5885 if (mhz - 5000) % 5 == 0 => ((mhz - 5000) / 5) as i32,
         _ => 0,
     }
 }
