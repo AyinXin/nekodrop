@@ -684,7 +684,7 @@ pub fn connect_ssid(
         hidden: false,
         name: ssid.to_owned(),
     };
-    let xml = profile_xml(&profile, auth).ok_or(1163)?;
+    let xml = profile_xml(&profile, auth).ok_or(1163u32)?;
     let xw = wide(&xml);
     let mut reason = 0;
     unsafe {

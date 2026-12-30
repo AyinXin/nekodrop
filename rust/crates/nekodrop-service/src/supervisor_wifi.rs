@@ -149,7 +149,7 @@ impl SupervisorInner {
             std::thread::sleep(Duration::from_millis(700));
             self.sync_windows_state();
             if self.wifi == "connected" && self.ssid == ssid {
-                self.rt.known.remember(ssid, pass, psk, open, cmd["auto"] != false, true, None);
+                self.rt.known.remember(ssid, pass, psk, open, Some(cmd["auto"] != false), true, None);
                 return "";
             }
         }
