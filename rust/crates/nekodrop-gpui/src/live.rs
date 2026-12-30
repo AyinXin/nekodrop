@@ -80,6 +80,8 @@ pub struct Snapshot {
     pub accent: String,
     pub color_mode: String,
     pub peer_mode: String,
+    /// Set once the service state has been re-asserted after an app restart.
+    pub peer_mode_synced: bool,
     pub card_radius:Option<u8>,
     pub ui_font: String,
     pub themes: Arc<Vec<Value>>,
@@ -387,6 +389,7 @@ impl Snapshot {
         self.accent.clone_from(&settings.accent);
         self.color_mode.clone_from(&settings.color_mode);
         self.peer_mode.clone_from(&settings.peer_mode);
+        self.peer_mode_synced = false;
         self.card_radius = settings.card_radius.map(|v| v.min(20));
         self.ui_font.clone_from(&settings.ui_font);
     }
@@ -1859,6 +1862,19 @@ async fn run(
                         let raw = rx.borrow_and_update().clone().unwrap_or_default();
                         if s.wifi != raw {
                             s.wifi = raw;
+                            // The service outlives the app: after an app restart its
+                            // peer mode may be stale (e.g. the chip was toggled around
+                            // a crash). Re-assert the saved choice exactly once when
+                            // the state first arrives, so the UI and the radio agree.
+                            if !s.wifi["peerMode"].is_null()
+                                && s.wifi["peerMode"] != json!(settings.peer_mode)
+                                && !s.peer_mode_synced
+                            {
+                                s.peer_mode_synced = true;
+                                let _ = d.core.service_link().is_some_and(|l| {
+                                    l.try_send_command(json!({"do":"peer-mode","mode":settings.peer_mode}))
+                                });
+                            }
                             if race.mode_changed(&s) {
                                 race.fail(&d, &mut s, "网络模式发生变化，请重跑".into());
                             }
