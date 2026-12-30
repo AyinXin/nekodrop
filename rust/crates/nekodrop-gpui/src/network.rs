@@ -466,7 +466,7 @@ mod tests {
         n.collect(&s, &mut patch, &mut cmds);
         assert!(cmds.is_empty());
         assert_eq!(patch, json!({}));
-        n.mode = MODES.iter().position(|m| *m == "ondemand");
+        n.mode = MODES.iter().position(|m| *m == "concurrent");
         n.idle = Some(2);
         n.keep = Some(false);
         n.quick = Some(true);
@@ -474,7 +474,7 @@ mod tests {
         n.removed.push("Original|Mac".into());
         n.added.push("Recent|Phone".into());
         n.collect(&s, &mut patch, &mut cmds);
-        assert_eq!(cmds,json!([{"do":"mode","mode":"ondemand"},{"do":"keep-windows-mac","on":false},{"do":"quick-release-ondemand","on":true},{"do":"idle-seconds","seconds":60}]).as_array().unwrap().clone());
+        assert_eq!(cmds,json!([{"do":"mode","mode":"concurrent"},{"do":"keep-windows-mac","on":false},{"do":"quick-release-ondemand","on":true},{"do":"idle-seconds","seconds":60}]).as_array().unwrap().clone());
         n.mode = MODES.iter().position(|m| *m == "dedicated");
         let mut dedicated_cmds = vec![];
         let mut dedicated_patch = json!({});
