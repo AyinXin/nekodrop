@@ -1,14 +1,15 @@
 # NekoDrop Release Download Archive
 
-Updated: `2026-12-30T10:03:08Z`
+Updated: `2026-12-30T10:34:46Z`
 
-- **Recorded Total**: **71,365** downloads (45 releases)
-- **Active GitHub Releases**: 0
+- **Recorded Total**: **71,368** downloads (46 releases)
+- **Active GitHub Releases**: 3
 - **Archived (Pruned Pre-releases)**: 71,365
 
 | Tag | Channel | Status | Published | Downloads |
 |---|---|---|---|---:|
-| `v3.8.3` | Preview | Active | 2026-12-30 | 0 |
+| `v3.8.4` | Preview | Active | 2026-12-30 | 0 |
+| `v3.8.3` | Preview | Active | 2026-12-30 | 3 |
 | `v3.8.2` | Preview | Archived | 2026-12-28 | 0 |
 | `v3.8.1` | Preview | Archived | 2026-12-28 | 111 |
 | `v3.8.0` | Preview | Archived | 2026-12-27 | 340 |
