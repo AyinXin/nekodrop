@@ -6,6 +6,20 @@
 
 ---
 
+## v3.8.6 (Preview / 预览版)
+
+### 中文
+
+- RTL8812CU 的 iPhone 专用、按需以及自动回退后的「同时在线」下，Wi-Fi 页恢复可用：连接 Wi-Fi 会暂停 AirDrop，断开恢复；按需空闲时扫描会唤醒无线电，空闲后仍会释放。
+- 连接 Wi-Fi 期间的空闲释放和互传占位不会再停掉正在工作的站点无线电。
+
+### English
+
+- On the RTL8812CU the Wi-Fi page now works in iPhone mode, on-demand mode and the on-demand fallback of the simultaneous mode: connecting pauses AirDrop and disconnecting resumes it; scanning wakes an idle on-demand radio, which still releases when idle.
+- Idle release and transfer holds no longer stop a station radio while Wi-Fi is connected.
+
+---
+
 ## v3.8.4 (Preview / 预览版)
 
 ### 中文

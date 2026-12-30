@@ -409,11 +409,11 @@ impl SupervisorInner {
             .as_ref()
             .is_some_and(|p| p.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
     }
-    /// The RTL8812CU runs its Wi-Fi station through the same devourer radio.
-    /// In the dedicated peer modes, connecting to Wi-Fi pauses the peer engine
+    /// The RTL8812CU runs its Wi-Fi station through the same devourer radio in
+    /// every mode except off: connecting to Wi-Fi pauses the peer engine
     /// (AirDrop / Android Direct); disconnecting resumes it.
     fn station_switch(&self) -> bool {
-        self.effective_mode() == NetMode::Dedicated && self.rtl_active()
+        self.rtl_active() && self.effective_mode() != NetMode::Off
     }
     /// Android peer mode on the RTL8812CU: the group owner runs inside the
     /// devourer radio (the card stays with nekodrop, no WinRT hotspot).
@@ -1274,7 +1274,12 @@ impl Supervisor {
             "hold-radio" => {
                 if on.unwrap_or(false) {
                     s.radio_holds.insert(id);
-                    if s.effective_mode() == NetMode::OnDemand && s.rt.wanted && !s.rtl_ap() {
+                    if s.effective_mode() == NetMode::OnDemand
+                        && s.rt.wanted
+                        && !s.rtl_ap()
+                        && s.rt.net.is_none()
+                        && !s.rt.station
+                    {
                         s.stop();
                     } else {
                         return replies;

@@ -168,6 +168,18 @@ impl SupervisorInner {
     }
 
     pub(super) fn scan(&mut self, ssid: &str, background: bool, now: Instant) {
+        if self.rtl_active()
+            && !self.rtl_ap()
+            && self.effective_mode() != NetMode::Off
+            && self.state != RadioState::On
+            && !self.mode_changing
+            && !self.config.paused_after_quit
+            && self.rt.net.is_none()
+        {
+            // On-demand iPhone mode: the radio may be idle; waking it for a
+            // scan counts as use, and a chosen network relaunches as station.
+            self.start(false);
+        }
         if self.rtl_ap()
             && self.state != RadioState::On
             && !self.mode_changing

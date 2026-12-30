@@ -166,7 +166,9 @@ pub fn fit(w: &Window, name: &str, width: f32, size: f32, weight: FontWeight) ->
 fn connected_ssid(v: &Value) -> Option<&str> {
     let mode = v["effectiveMode"].as_str().or_else(|| v["mode"].as_str());
     if v["wifi"] == "connected"
-        && (v["stationRetained"] == true || mode == Some("concurrent") && v["radio"] == "on")
+        && (v["stationRetained"] == true
+            || v["stationSwitch"] == true
+            || mode == Some("concurrent") && v["radio"] == "on")
     {
         if let Some(ssid) = v["ssid"].as_str().filter(|s| !s.is_empty()) {
             return Some(ssid);

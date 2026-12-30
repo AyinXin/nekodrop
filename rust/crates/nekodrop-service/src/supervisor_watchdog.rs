@@ -335,7 +335,12 @@ impl SupervisorInner {
             && self.effective_mode() == NetMode::OnDemand
             && self.rt.ap_radio
             && self.radio_holds.is_empty();
-        if self.effective_mode() == NetMode::OnDemand && idle && (!self.rtl_ap() || idle_ap) {
+        if self.effective_mode() == NetMode::OnDemand
+            && idle
+            && self.rt.net.is_none()
+            && !self.rt.station
+            && (!self.rtl_ap() || idle_ap)
+        {
             self.note(if quick {
                 "stopping: the transfer is done"
             } else {
