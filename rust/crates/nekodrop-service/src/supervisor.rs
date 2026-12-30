@@ -1246,10 +1246,20 @@ impl Supervisor {
                 };
                 replies.push(json!({"event":"card-manual","error":error}))
             }
-            "wifi-scan" => s.scan(ssid, false, now),
+            "wifi-scan" => {
+                if s.windows_wlan_active() {
+                    s.windows_scan()
+                } else {
+                    s.scan(ssid, false, now)
+                }
+            }
             "wifi-connect" => {
                 let request = json!({"ssid":ssid,"password":cmd["password"],"auto":cmd["auto"],"hidden":cmd["hidden"]});
-                let why = s.connect(&request, None, now);
+                let why = if s.windows_wlan_active() {
+                    s.windows_connect(&request)
+                } else {
+                    s.connect(&request, None, now)
+                };
                 replies.push(json!({"event":"wifi-connect","ssid":cmd["ssid"],"error":why}))
             }
             "wifi-category" => {
@@ -1274,7 +1284,13 @@ impl Supervisor {
                     s.disconnect()
                 }
             }
-            "wifi-disconnect" => s.disconnect(),
+            "wifi-disconnect" => {
+                if s.windows_wlan_active() {
+                    s.windows_disconnect()
+                } else {
+                    s.disconnect()
+                }
+            }
             "idle-seconds" => {
                 if let Some(v) = cmd["seconds"].as_i64() {
                     s.config.idle_seconds = v.clamp(15, 600) as i32;

@@ -34,6 +34,138 @@ impl SupervisorInner {
         selected.sort_by_key(|a| std::cmp::Reverse(a.0));
         selected.into_iter().map(|v| v.1).collect()
     }
+        /// Android peer mode with the radio off: the card sits under Windows' own
+    /// driver, so Wi-Fi management goes through the WLAN service directly.
+    pub(super) fn windows_wlan_active(&self) -> bool {
+        self.config.peer_mode == "android"
+            && self.state == RadioState::Off
+            && !self.mode_changing
+            && !self.rt.shutdown
+    }
+
+    /// Blocking scan of the Windows card. Called from the pipe handler while
+    /// the tick worker is parked (radio Off in android mode), so holding the
+    /// inner lock for ~3 s is harmless.
+    pub(super) fn windows_scan(&mut self) {
+        self.scanning = true;
+        self.rt.rows.clear();
+        self.rt.scan.clear();
+        let ids = crate::wlan::interfaces();
+        for (id, _) in &ids {
+            let _ = crate::wlan::scan(*id);
+        }
+        std::thread::sleep(Duration::from_millis(2600));
+        let mut rows: Vec<WifiAp> = Vec::new();
+        for (id, _) in &ids {
+            for ap in crate::wlan::available_networks(*id) {
+                if !ap.connectable || ap.ssid.is_empty() {
+                    continue;
+                }
+                if !rows.iter().any(|r| r.ssid == ap.ssid && r.security == ap.security) {
+                    rows.push(WifiAp::new(ap.ssid, String::new(), 0, ap.dbm, ap.security));
+                }
+            }
+        }
+        rows.sort_by_key(|r| std::cmp::Reverse(r.dbm));
+        self.rt.scan = rows;
+        self.rt.scan_at = Some(Instant::now());
+        self.scanning = false;
+        self.sync_windows_state();
+    }
+
+    /// Mirrors the Windows WLAN connection into the snapshot fields the Wi-Fi
+    /// page reads (`ssid`, `wifi` state and the connected network).
+    pub(super) fn sync_windows_state(&mut self) {
+        let current = crate::wlan::interfaces()
+            .into_iter()
+            .find_map(|(id, _)| crate::wlan::current(false, Some(id)));
+        match current {
+            Some(n) => {
+                self.ssid = n.ssid.clone();
+                self.wifi = "connected".into();
+                self.rt.net = Some(n);
+            }
+            None => {
+                if self.wifi == "connected" {
+                    self.ssid.clear();
+                    self.wifi.clear();
+                }
+                self.rt.net = None;
+            }
+        }
+    }
+
+    /// Connects the Windows card to `cmd["ssid"]`. Blocking up to ~14 s while
+    /// Windows associates and negotiates DHCP.
+    pub(super) fn windows_connect(&mut self, cmd: &Value) -> &'static str {
+        let ssid = cmd["ssid"].as_str().unwrap_or_default();
+        let pw = cmd["password"].as_str().filter(|s| !s.is_empty());
+        if ssid.is_empty() || crate::wlan::has_line_break_or_null(ssid) {
+            return "the network name or password contains invalid characters";
+        }
+        let known = self.rt.known.find(ssid);
+        let open = cmd["hidden"] != true
+            && pw.is_none()
+            && self.rt.scan.iter().any(|ap| ap.ssid == ssid && ap.security == "open");
+        let (auth, pass, psk) = if open {
+            ("open", None, None)
+        } else {
+            let (pass, psk) = if let Some(p) = pw {
+                if p.len() == 64 && p.bytes().all(|v| v.is_ascii_hexdigit()) {
+                    (None, Some(p.to_owned()))
+                } else if (8..=63).contains(&p.encode_utf16().count()) {
+                    (Some(p.to_owned()), None)
+                } else {
+                    return "the password must be 8 to 63 characters";
+                }
+            } else if let Some(k) = known.filter(|k| k.passphrase.is_some() || k.psk_hex.is_some()) {
+                (k.passphrase.clone(), k.psk_hex.clone())
+            } else {
+                return "password needed";
+            };
+            // WPA3 networks need SAE; everything personal goes out as WPA2PSK.
+            let sae = self.rt.scan.iter().any(|ap| ap.ssid == ssid && ap.security == "wpa3-sae");
+            (if sae { "WPA3SAE" } else { "WPA2PSK" }, pass, psk)
+        };
+        self.scanning = false;
+        let ids = crate::wlan::interfaces();
+        let mut last = Err(1163);
+        for (id, _) in &ids {
+            last = crate::wlan::connect_ssid(*id, ssid, auth, pass.as_deref(), psk.clone(), cmd["auto"] != false);
+            if last.is_ok() {
+                break;
+            }
+        }
+        if let Err(e) = last {
+            return match e {
+                1063 => "the WLAN service is not running",
+                5 => "administrator rights are needed to change Wi-Fi",
+                _ => "Windows refused the connection",
+            };
+        }
+        // Windows associates in a few seconds; DHCP may take a little longer.
+        let deadline = Instant::now() + Duration::from_secs(12);
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(700));
+            self.sync_windows_state();
+            if self.wifi == "connected" && self.ssid == ssid {
+                self.rt.known.remember(ssid, pass, psk, open, cmd["auto"] != false, true, None);
+                return "";
+            }
+        }
+        self.sync_windows_state();
+        "Windows did not finish the connection"
+    }
+
+    /// Disconnects the Windows card and mirrors the state.
+    pub(super) fn windows_disconnect(&mut self) {
+        for (id, _) in crate::wlan::interfaces() {
+            let _ = crate::wlan::disconnect(id);
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        self.sync_windows_state();
+    }
+
     pub(super) fn scan(&mut self, ssid: &str, background: bool, now: Instant) {
         if self.state != RadioState::On || self.mode_changing {
             self.rt.pending_scan = Some(ssid.into());

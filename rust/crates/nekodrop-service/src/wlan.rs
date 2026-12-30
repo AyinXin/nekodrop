@@ -303,6 +303,13 @@ extern "system" {
     fn WlanConnect(h: usize, id: *const Id, p: *const Connect, r: usize) -> u32;
     fn WlanDisconnect(h: usize, id: *const Id, r: usize) -> u32;
     fn WlanScan(h: usize, id: *const Id, ssid: usize, ie: usize, r: usize) -> u32;
+    fn WlanGetAvailableNetworkList(
+        h: usize,
+        id: *const Id,
+        flags: u32,
+        r: usize,
+        p: *mut *mut u8,
+    ) -> u32;
     fn WlanFreeMemory(p: *mut u8);
 }
 struct Handle(usize);
@@ -585,6 +592,114 @@ pub fn connect_default(id: Uuid, preferred: &str, cancel: &dyn Fn() -> bool) -> 
         std::thread::sleep(Duration::from_secs(1))
     }
     false
+}
+
+/// One visible network from `WlanGetAvailableNetworkList`, mapped into the
+/// service's scan-row vocabulary (no BSSID/channel: the plain list omits them).
+pub struct WindowsNetwork {
+    pub ssid: String,
+    pub dbm: i32,
+    pub security: String,
+    pub connectable: bool,
+}
+
+fn map_security(security_enabled: bool, auth: u32) -> &'static str {
+    const OPEN: u32 = 1;
+    const SHARED_KEY: u32 = 2;
+    const WPA_PSK: u32 = 4;
+    const RSNA_PSK: u32 = 7;
+    const WPA3_SAE: u32 = 9;
+    if !security_enabled {
+        "open"
+    } else {
+        match auth {
+            WPA3_SAE => "wpa3-sae",
+            RSNA_PSK | WPA_PSK => "wpa2-psk",
+            OPEN | SHARED_KEY => "wep",
+            _ => "802.1x",
+        }
+    }
+}
+
+/// The WLAN_SERVICE's own view of the air: what the Windows card can join
+/// without any takeover. Entry stride is `WLAN_AVAILABLE_NETWORK` (628 bytes),
+/// list header is index+count+index (12 bytes).
+pub fn available_networks(id: Uuid) -> Vec<WindowsNetwork> {
+    let h = match open() {
+        Ok(h) => h,
+        Err(_) => return Vec::new(),
+    };
+    let mut p = Mem(null_mut());
+    let mut out = Vec::new();
+    unsafe {
+        if ok(WlanGetAvailableNetworkList(h.0, &id.to_bytes_le(), 0, 0, &mut p.0)).is_err()
+            || p.0.is_null()
+        {
+            return out;
+        }
+        let count = p.0.add(4).cast::<u32>().read() as usize;
+        let base = p.0.add(12);
+        for i in 0..count {
+            let e = base.add(i * 628);
+            let ssid_len = (e.add(512).cast::<u32>().read() as usize).min(32);
+            let ssid = String::from_utf16_lossy(std::slice::from_raw_parts(
+                e.add(516).cast::<u16>(),
+                ssid_len,
+            ));
+            if ssid.is_empty() {
+                continue;
+            }
+            let signal = e.add(604).cast::<u32>().read() as i32;
+            let security_enabled = e.add(608).cast::<u32>().read() != 0;
+            let auth = e.add(612).cast::<u32>().read();
+            let connectable = e.add(556).cast::<u32>().read() != 0;
+            out.push(WindowsNetwork {
+                ssid,
+                dbm: signal / 2 - 100,
+                security: map_security(security_enabled, auth).to_owned(),
+                connectable,
+            });
+        }
+    }
+    out
+}
+
+/// Writes a profile for `ssid` and connects the Windows card to it. `auth` is
+/// the Windows authentication element ("open" | "WPA2PSK" | "WPA3SAE").
+pub fn connect_ssid(
+    id: Uuid,
+    ssid: &str,
+    auth: &str,
+    passphrase: Option<&str>,
+    psk_hex: Option<String>,
+    auto_connect: bool,
+) -> Result<(), u32> {
+    let h = open()?;
+    let profile = SavedProfile {
+        ssid: ssid.to_owned(),
+        passphrase: passphrase.map(str::to_owned),
+        psk_hex,
+        open: auth == "open",
+        auto_connect,
+        hidden: false,
+        name: ssid.to_owned(),
+    };
+    let xml = profile_xml(&profile, auth).ok_or(1163)?;
+    let xw = wide(&xml);
+    let mut reason = 0;
+    unsafe {
+        ok(WlanSetProfile(h.0, &id.to_bytes_le(), 0, xw.as_ptr(), 0, 1, 0, &mut reason))?;
+        let w = wide(ssid);
+        let p = Connect {
+            mode: 0,
+            name: w.as_ptr(),
+            ssid: 0,
+            bssids: 0,
+            bss: 1,
+            flags: 0,
+        };
+        ok(WlanConnect(h.0, &id.to_bytes_le(), &p, 0))
+    }
 }
 #[repr(u32)]
 #[derive(PartialEq, Clone, Copy)]

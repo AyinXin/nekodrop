@@ -1281,7 +1281,28 @@ impl Ui {
                 .when(n>0,|v|v.child(numeric(label(n.to_string(),12.,SUB)))));
         if !send {
             let active = if self.state.peer_mode == "android" { "android" } else { "iphone" };
-            let options = [("iphone", L::t("peer.iphone")), ("android", L::t("peer.android"))];
+            // The active chip's caption follows the adapter state the network
+            // page shows: AWDL channel for iPhone, hotspot state for Android.
+            let radio = self.state.wifi["radio"].as_str().unwrap_or_default();
+            let ap_state = self.state.wifi["apState"].as_str().unwrap_or_default();
+            let channel = self.state.wifi["channel"].as_i64().unwrap_or(0);
+            let mut iphone_text = L::t("peer.iphone");
+            match radio {
+                "on" => iphone_text = format!("{iphone_text} · ch{channel}"),
+                "starting" => iphone_text.push_str(" · …"),
+                _ => {}
+            }
+            let mut android_text = L::t("peer.android");
+            match ap_state {
+                "on" => {
+                    let ssid = self.state.wifi["apSsid"].as_str().unwrap_or_default();
+                    android_text = format!("{android_text} · {ssid}");
+                }
+                "starting" | "restarting" => android_text.push_str(" · …"),
+                s if s.starts_with("unavailable") => android_text.push_str(" · ✕"),
+                _ => {}
+            }
+            let options = [("iphone", iphone_text), ("android", android_text)];
             let gap = 4.;
             let widths: Vec<f32> = options.iter()
                 .map(|(_, t)| pages::measure_text(cx, t, 12., FontWeight::MEDIUM).ceil() + 24.)

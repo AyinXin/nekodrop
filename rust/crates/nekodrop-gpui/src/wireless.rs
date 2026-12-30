@@ -238,7 +238,7 @@ impl Form {
                 self.expand(reply["ssid"].as_str().map(str::to_owned), cx);
                 self.error.clear();
             } else {
-                self.error = if err == "needs concurrent mode" {
+                self.error = if err == "needs concurrent mode" && new.wifi["peerMode"] != "android" {
                     L::t("wifi.needConcurrent")
                 } else {
                     err.to_owned()
@@ -354,7 +354,11 @@ impl Ui {
             return pane(d.child(center(276., 145., 470., L::t("status.noService"), 14., SUB)),200.);
         }
         let dedicated = wifi["mode"] == "dedicated";
-        if !retained && (wifi["mode"] != "concurrent" || cannot) {
+        // Android peer mode keeps the card under Windows' own driver, so the
+        // page manages it through the WLAN service instead of the radio.
+        let android_free = wifi["peerMode"].as_str() == Some("android")
+            && !matches!(wifi["radio"].as_str(), Some("on") | Some("starting"));
+        if !android_free && !retained && (wifi["mode"] != "concurrent" || cannot) {
             let note = if dedicated {
                 L::t("wifi.dedicatedMode")
             } else if cannot {
