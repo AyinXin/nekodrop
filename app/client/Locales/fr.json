@@ -1114,5 +1114,7 @@
   "mode.dedicated": "AirDrop seul, sans Wi-Fi",
   "mode.dedicated.short": "AirDrop seul, sans Wi-Fi",
   "mode.dedicated.hint": "Cette carte n’utilise pas le Wi-Fi. Passez par Ethernet ou une autre carte",
-  "wifi.dedicatedMode": "Le mode « AirDrop seul, sans Wi-Fi » est actif : cette carte ne se connecte pas au Wi-Fi. Pour l’utiliser en ligne, choisissez « Wi-Fi et AirDrop ensemble » ou « AirDrop pendant le partage » dans les paramètres."
+  "wifi.dedicatedMode": "Le mode « AirDrop seul, sans Wi-Fi » est actif : cette carte ne se connecte pas au Wi-Fi. Pour l’utiliser en ligne, choisissez « Wi-Fi et AirDrop ensemble » ou « AirDrop pendant le partage » dans les paramètres.",
+  "radar.modeError": "Mauvais mode",
+  "radar.modeErrorHint": "Passez au mode « Carte exclusive Nekodrop »"
 }

@@ -6,6 +6,26 @@
 
 ---
 
+## v3.8.7 (Preview / 预览版)
+
+### 中文
+
+- 首页「联网方式」由四个选项精简为三个，iPhone 专用与安卓专用下一致：
+  - **Nekodrop 独占网卡**：网卡由 nekodrop 单独占用，不可用于上网（原「专用」）；iPhone / 安卓下都显示「正在查找设备…」。
+  - **Windows 独占网卡**：网卡交给 Windows 使用，互传不运行（原「关闭」）；首页提示「模式错误，请切换至「Nekodrop 独占网卡」模式」。
+  - **Nekodrop 替代网卡**：走原「同时在线」的语义，由 nekodrop 接管网卡；iPhone / 安卓下都显示「正在查找设备…」。
+- 首页顶部不再显示信道与热点名/凭据；安卓模式不再显示「手机连入下方热点」和热点 SSID/密码，改由 WLAN 直连承载互传。
+
+### English
+
+- The home "connection mode" selector is now three choices, the same for iPhone and Android peer modes:
+  - **Nekodrop exclusive card**: the card is used only by nekodrop and cannot go online (was "dedicated"); iPhone and Android both show "Looking for nearby devices…".
+  - **Windows exclusive card**: Windows keeps the card and sharing is off (was "off"); the home shows "Wrong mode / Switch to “Nekodrop exclusive card” mode".
+  - **Nekodrop replaces the card**: the former simultaneous mode semantics; iPhone and Android both show "Looking for nearby devices…".
+- The top peer chips no longer append the channel or the hotspot name/credentials, and Android mode no longer shows the hotspot hint with SSID and password.
+
+---
+
 ## v3.8.6 (Preview / 预览版)
 
 ### 中文

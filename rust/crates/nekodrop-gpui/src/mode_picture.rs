@@ -10,8 +10,10 @@ const STRIP: f32 = 30.;
 const PHASE: f32 = 16.;
 const LINK: f32 = 78.;
 
-/// Display order. Service commands use these names, never the position.
-pub const ORDER: [&str; 4] = ["concurrent", "ondemand", "dedicated", "off"];
+/// Display order of the three choices: Nekodrop owns the card, Windows owns
+/// the card, or Nekodrop replaces the card (sharing plus Wi-Fi together).
+/// Service commands use these names, never the position.
+pub const ORDER: [&str; 3] = ["dedicated", "off", "concurrent"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Link {
@@ -183,6 +185,7 @@ mod tests {
         assert!(!supported(&wifi, "concurrent"));
         assert!(["ondemand", "dedicated", "off"].iter().all(|m| supported(&wifi, m)));
         assert!(["concurrent", "ondemand", "dedicated", "off"].iter().all(|m| selectable(&wifi, m)));
+        assert_eq!(ORDER, ["dedicated", "off", "concurrent"]);
     }
 
     #[::core::prelude::v1::test]

@@ -3,7 +3,7 @@ use super::*;
 use nekodrop_core::l10n::L;
 use serde_json::{Value, json};
 
-const MODES: [&str; 4] = mode_picture::ORDER;
+const MODES: [&str; 3] = mode_picture::ORDER;
 const ACCEPT: [&str; 3] = ["off", "contacts", "everyone"];
 const IDLE: [u64; 4] = [15, 30, 60, 90];
 
@@ -126,6 +126,13 @@ impl Ui {
             MODES
                 .iter()
                 .position(|k| frame["mode"] == *k)
+                // A saved "ondemand" mode from an older service shows as the
+                // option that runs on demand when the card cannot stay online.
+                .or_else(|| {
+                    (frame["mode"] == "ondemand")
+                        .then(|| MODES.iter().position(|k| *k == "concurrent"))
+                        .flatten()
+                })
                 .unwrap_or_default()
         });
         let mut top = 16.;

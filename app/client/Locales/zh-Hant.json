@@ -1114,5 +1114,7 @@
   "mode.dedicated": "只用 AirDrop",
   "mode.dedicated.short": "只用 AirDrop",
   "mode.dedicated.hint": "這張網卡不連 Wi-Fi，請用網路線或另一張網卡上網",
-  "wifi.dedicatedMode": "目前為「只用 AirDrop」模式，這張網卡不連線 Wi-Fi。如需用它上網，請在設定中選擇「上網和 AirDrop 同時用」或「傳檔案時才開 AirDrop」。"
+  "wifi.dedicatedMode": "目前為「只用 AirDrop」模式，這張網卡不連線 Wi-Fi。如需用它上網，請在設定中選擇「上網和 AirDrop 同時用」或「傳檔案時才開 AirDrop」。",
+  "radar.modeError": "模式錯誤",
+  "radar.modeErrorHint": "請切換至「Nekodrop 獨占網卡」模式"
 }

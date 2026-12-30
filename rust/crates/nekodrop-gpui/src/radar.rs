@@ -885,19 +885,6 @@ impl Ui {
         if !peers.is_empty() {
             return None;
         }
-        if self.state.peer_mode == "android" {
-            let ssid = self.state.wifi["apSsid"].as_str().unwrap_or_default();
-            let psk = self.state.wifi["apPsk"].as_str().unwrap_or_default();
-            let on = self.state.wifi["apState"].as_str() == Some("on");
-            // The hint box fits exactly two 15px lines: keep the sentence and
-            // the credentials to one line each, never more.
-            let detail = if on && !ssid.is_empty() {
-                format!("{}\n{}  ·  {}", L::t("peer.androidHint"), ssid, psk)
-            } else {
-                L::t("peer.androidHint")
-            };
-            return Some((L::t("peer.android"), detail, SUB));
-        }
         if let Some(stored) = self.state.stored {
             let done = self.still || stored.elapsed().as_secs_f32() < 3.;
             if done {
@@ -919,6 +906,10 @@ impl Ui {
             return Some((L::t("lan.noAir"), L::t("lan.hint"), SUB));
         }
         let radio = wifi["radio"].as_str();
+        // Windows owns the card: sharing cannot run, so say which mode to pick.
+        if wifi["mode"].as_str() == Some("off") && radio != Some("service_stopped") {
+            return Some((L::t("radar.modeError"), L::t("radar.modeErrorHint"), SUB));
+        }
         if self.channels_closed() {
             return Some((L::t("status.off"), L::t("radar.offHint"), SUB));
         }
@@ -959,10 +950,8 @@ impl Ui {
             return Some((L::t("status.starting"), String::new(), INK));
         }
         if !matches!(radio, Some("on" | "ready")) {
-            if mode == "off" {
-                return Some((L::t("status.off"), L::t("radar.offHint"), SUB));
-            }
-            return Some((L::t("status.standby"), L::t("radar.standby"), SUB));
+            // On demand / replacing the card still show the search state.
+            return None;
         }
         None
     }
@@ -1281,28 +1270,8 @@ impl Ui {
                 .when(n>0,|v|v.child(numeric(label(n.to_string(),12.,SUB)))));
         if !send {
             let active = if self.state.peer_mode == "android" { "android" } else { "iphone" };
-            // The active chip's caption follows the adapter state the network
-            // page shows: AWDL channel for iPhone, hotspot state for Android.
-            let radio = self.state.wifi["radio"].as_str().unwrap_or_default();
-            let ap_state = self.state.wifi["apState"].as_str().unwrap_or_default();
-            let channel = self.state.wifi["channel"].as_i64().unwrap_or(0);
-            let mut iphone_text = L::t("peer.iphone");
-            match radio {
-                "on" => iphone_text = format!("{iphone_text} · ch{channel}"),
-                "starting" => iphone_text.push_str(" · …"),
-                _ => {}
-            }
-            let mut android_text = L::t("peer.android");
-            match ap_state {
-                "on" => {
-                    let ssid = self.state.wifi["apSsid"].as_str().unwrap_or_default();
-                    android_text = format!("{android_text} · {ssid}");
-                }
-                "starting" | "restarting" => android_text.push_str(" · …"),
-                s if s.starts_with("unavailable") => android_text.push_str(" · ✕"),
-                _ => {}
-            }
-            let options = [("iphone", iphone_text), ("android", android_text)];
+            // Plain captions only: no channel, SSID or hotspot suffix up here.
+            let options = [("iphone", L::t("peer.iphone")), ("android", L::t("peer.android"))];
             let gap = 4.;
             let widths: Vec<f32> = options.iter()
                 .map(|(_, t)| pages::measure_text(cx, t, 12., FontWeight::MEDIUM).ceil() + 24.)

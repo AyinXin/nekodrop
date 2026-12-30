@@ -1114,5 +1114,7 @@
   "mode.dedicated": "Solo AirDrop, sin Wi-Fi",
   "mode.dedicated.short": "Solo AirDrop, sin Wi-Fi",
   "mode.dedicated.hint": "Esta tarjeta no usa Wi-Fi. Conéctate por cable o con otra tarjeta",
-  "wifi.dedicatedMode": "El modo «Solo AirDrop, sin Wi-Fi» está activo y esta tarjeta no se conecta a Wi-Fi. Para usarla en línea, elige «Wi-Fi y AirDrop a la vez» o «AirDrop solo al compartir» en Ajustes."
+  "wifi.dedicatedMode": "El modo «Solo AirDrop, sin Wi-Fi» está activo y esta tarjeta no se conecta a Wi-Fi. Para usarla en línea, elige «Wi-Fi y AirDrop a la vez» o «AirDrop solo al compartir» en Ajustes.",
+  "radar.modeError": "Modo incorrecto",
+  "radar.modeErrorHint": "Cambia al modo «Tarjeta exclusiva de Nekodrop»"
 }

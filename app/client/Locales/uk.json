@@ -1114,5 +1114,7 @@
   "mode.dedicated": "Лише AirDrop, без Wi-Fi",
   "mode.dedicated.short": "Лише AirDrop, без Wi-Fi",
   "mode.dedicated.hint": "Ця карта не підключається до Wi-Fi. Скористайтеся кабелем або іншою картою",
-  "wifi.dedicatedMode": "Увімкнено режим «Лише AirDrop, без Wi-Fi», і ця карта не підключається до Wi-Fi. Щоб виходити через неї в інтернет, виберіть у налаштуваннях «Wi-Fi та AirDrop разом» або «AirDrop під час обміну»."
+  "wifi.dedicatedMode": "Увімкнено режим «Лише AirDrop, без Wi-Fi», і ця карта не підключається до Wi-Fi. Щоб виходити через неї в інтернет, виберіть у налаштуваннях «Wi-Fi та AirDrop разом» або «AirDrop під час обміну».",
+  "radar.modeError": "Неправильний режим",
+  "radar.modeErrorHint": "Перемкніться в режим «Карта лише для Nekodrop»"
 }
