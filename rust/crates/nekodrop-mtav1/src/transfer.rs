@@ -65,7 +65,9 @@ struct ServiceRadioState {
 /// group owner and joins phone groups itself, so the card is never handed to
 /// Windows and the AirDrop mode rules for Windows-owned Wi-Fi do not apply.
 fn direct_wlan(st: &ServiceRadioState) -> bool {
-    st.peer_mode.as_deref() == Some("android") && st.station_switch
+    st.peer_mode.as_deref() == Some("android")
+        && st.station_switch
+        && st.effective_mode.as_deref() != Some("off")
 }
 fn radio_always_held(st: &ServiceRadioState) -> bool {
     is_radio_always_held(st.effective_mode.as_deref()) && !direct_wlan(st)

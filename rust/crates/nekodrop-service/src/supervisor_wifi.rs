@@ -168,6 +168,18 @@ impl SupervisorInner {
     }
 
     pub(super) fn scan(&mut self, ssid: &str, background: bool, now: Instant) {
+        if self.rtl_ap()
+            && self.state != RadioState::On
+            && !self.mode_changing
+            && !self.config.paused_after_quit
+            && self.rt.net.is_none()
+            && !self.rt.ap_radio
+        {
+            // Wi-Fi scans in an idle android mode (off / on-demand) borrow the
+            // group owner radio: its AP engine scans, and a chosen network then
+            // relaunches the radio as the station.
+            self.start_ap_radio();
+        }
         if self.state != RadioState::On || self.mode_changing {
             self.rt.pending_scan = Some(ssid.into());
             return;
@@ -359,7 +371,14 @@ impl SupervisorInner {
         self.ssid.clear();
         self.wifi.clear();
         self.rt.joined = None;
-        self.relaunch()
+        if self.rtl_ap() && !self.effective_mode().is_always_on() {
+            // Idle android modes keep neither the group owner nor the radio up
+            // once the Wi-Fi station is done.
+            self.stop_ap();
+            self.stop();
+        } else {
+            self.relaunch()
+        }
     }
     /// Joins the phone's WLAN Direct group owner for MTA v1 on the devourer
     /// station (receive direction): the emitted group owner is paused while the
@@ -371,7 +390,7 @@ impl SupervisorInner {
         mac: &str,
         freq: Option<u32>,
     ) -> String {
-        if !self.rtl_ap() {
+        if !self.rtl_ap() || self.effective_mode() == NetMode::Off {
             return "this card does not join WLAN Direct groups on the radio".into();
         }
         if ssid.is_empty()
@@ -446,7 +465,12 @@ impl SupervisorInner {
         self.rt.confirmed = false;
         self.rt.failed.clear();
         self.wifi_error.clear();
-        self.relaunch();
+        if self.rtl_ap() && !self.effective_mode().is_always_on() {
+            self.stop_ap();
+            self.stop();
+        } else {
+            self.relaunch();
+        }
     }
     pub(super) fn after_scan(&mut self, now: Instant, wired: bool) {
         self.scanning = false;

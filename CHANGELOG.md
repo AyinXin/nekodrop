@@ -6,6 +6,22 @@
 
 ---
 
+## v3.8.4 (Preview / 预览版)
+
+### 中文
+
+- 「联网方式」四个选项对 RTL8812CU 的安卓专用模式真正生效：专用保持群主常开，按需在需要时启动群主（手机发来共享时由发送端唤醒、空闲后自动退出），关闭与「同时在线」会停掉群主；在 iPhone 专用与安卓专用之间来回切换时四种模式表现一致。
+- RTL8812CU 也能选择「同时在线」：网卡不能同时上网和互传时自动按「按需」运行，并在选项里说明原因。
+- 安卓专用下群主关闭或按需空闲时，Wi-Fi 页仍可扫描和连接（临时借用群主无线电扫描，连接后切到站点模式，断开后回到空闲）；关闭模式下手机侧互传不会在后台运行。
+
+### English
+
+- The four Wi-Fi/AirDrop modes now take effect on the RTL8812CU in Android mode: dedicated keeps the WLAN Direct group owner up, on-demand starts it when needed (a send wakes it, idle releases it), and off as well as the simultaneous mode stop it; switching between iPhone and Android modes behaves the same in every mode.
+- The simultaneous mode is selectable on the RTL8812CU: the card runs it as on-demand and the option explains why.
+- In Android off/on-demand modes the Wi-Fi page still scans and connects (a scan borrows the group owner radio, a connection switches to station mode, and disconnecting returns to idle); off mode no longer keeps sharing running in the background.
+
+---
+
 ## v3.8.3 (Preview / 预览版)
 
 ### 中文

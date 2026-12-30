@@ -1278,7 +1278,9 @@ fn run_send_job(
             return SendOutcome::Failed("the WLAN Direct radio is unavailable".into());
         };
         *stage = "wifi-direct";
-        let Some(ap) = link.wait_until(&cancel, Duration::from_secs(10), |s| {
+        // On-demand android mode: ask the service to start the group owner.
+        let _ = link.send(&serde_json::json!({"do": "ap-wake"}));
+        let Some(ap) = link.wait_until(&cancel, Duration::from_secs(25), |s| {
             s["apState"] == "on"
                 && !s["apSsid"].as_str().unwrap_or_default().is_empty()
                 && !s["apBssid"].as_str().unwrap_or_default().is_empty()

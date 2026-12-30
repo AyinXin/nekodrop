@@ -2,13 +2,14 @@
 use super::*;
 impl SupervisorInner {
     pub(super) fn relaunch(&mut self) {
-        if self.rt.wanted
-            && !self.rt.retained
-            && !self.rt.stopping
-            && (self.rtl_ap()
-                || self.effective_mode() != NetMode::Off
-                    && self.config.peer_mode != "android")
-        {
+        let wanted = if self.rtl_ap() {
+            // Android on the devourer radio: a Wi-Fi station (including the
+            // phone's WLAN Direct group) or the always-on group owner.
+            self.rt.net.is_some() || self.effective_mode().is_always_on()
+        } else {
+            self.effective_mode() != NetMode::Off && self.config.peer_mode != "android"
+        };
+        if self.rt.wanted && !self.rt.retained && !self.rt.stopping && wanted {
             self.queue(Work::Launch(self.channel()))
         }
     }

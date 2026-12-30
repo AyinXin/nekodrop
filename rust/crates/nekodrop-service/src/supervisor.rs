@@ -452,24 +452,50 @@ impl SupervisorInner {
     /// Hosts the android-mode Wi-Fi Direct hotspot on a dedicated thread. The
     /// card must be under Windows' own driver for WinRT to advertise, which the
     /// hand-back before this point guarantees.
+    /// Starts the RTL8812CU group owner radio without consulting the mode: the
+    /// dedicated group owner, an on-demand send and Wi-Fi scans while no peer
+    /// engine is up all use it. Does nothing while a Wi-Fi station is active.
+    fn start_ap_radio(&mut self) {
+        if self.rt.ap_ssid.is_empty() {
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            self.rt.ap_ssid = format!("nekodrop-{}", &id[..4]);
+            self.rt.ap_psk = id[8..20].to_string();
+        }
+        if self.rt.net.is_some() || self.rt.ap_radio {
+            return;
+        }
+        self.rt.ap_radio = true;
+        self.rt.retained = false;
+        self.note("android peer mode: hosting the WLAN Direct group owner on the radio");
+        self.queue(Work::Launch(self.channel()));
+    }
+    /// Drops a Wi-Fi connection carried by the devourer station, so the mode or
+    /// peer mode can switch to an engine that does not run the station.
+    fn rtl_drop_station(&mut self) {
+        self.rt.net = None;
+        self.rt.station = false;
+        self.rt.joined = None;
+        self.rt.confirmed = false;
+        self.rt.manual = false;
+        self.rt.pending_join = None;
+        self.rt.pending_scan = None;
+        self.rt.auto_wifi_failures = 0;
+        self.rt.failed.clear();
+        self.ssid.clear();
+        self.wifi.clear();
+        self.wifi_error.clear();
+    }
     fn start_ap(&mut self) {
         if self.config.peer_mode != "android" {
             return;
         }
         if self.rtl_ap() {
             // The devourer radio is the group owner: launch it with ap.conf
-            // unless it already runs the AP or the Wi-Fi station has paused it.
-            if self.rt.ap_ssid.is_empty() {
-                let id = uuid::Uuid::new_v4().simple().to_string();
-                self.rt.ap_ssid = format!("nekodrop-{}", &id[..4]);
-                self.rt.ap_psk = id[8..20].to_string();
+            // unless the off mode, a Wi-Fi station or the paused client keeps it off.
+            if self.effective_mode() == NetMode::Off || self.rt.net.is_some() {
+                return;
             }
-            if !self.rt.ap_radio {
-                self.rt.ap_radio = true;
-                self.rt.retained = false;
-                self.note("android peer mode: hosting the WLAN Direct group owner on the radio");
-                self.queue(Work::Launch(self.channel()));
-            }
+            self.start_ap_radio();
             return;
         }
         if self.rt.ap.is_some() {
@@ -608,7 +634,27 @@ impl SupervisorInner {
         let prev = self.effective_mode();
         self.config.mode = m;
         if self.rtl_ap() {
-            // The android group owner is independent of the AirDrop mode.
+            // The android group owner follows the mode on the devourer radio:
+            // dedicated keeps it on, on-demand starts it when needed, and off
+            // (or the simultaneous mode, which runs on demand here) turns it off.
+            self.rt.hold = false;
+            self.rt.quick = None;
+            self.concurrent_fallback.clear();
+            self.config.unsupported_networks.clear();
+            if self.config.paused_after_quit {
+                return;
+            }
+            if self.effective_mode().is_always_on() {
+                if self.rt.net.is_none() && !self.rt.ap_radio {
+                    self.start_ap();
+                }
+            } else {
+                if self.rt.net.is_some() || self.rt.station {
+                    self.rtl_drop_station();
+                }
+                self.stop_ap();
+                self.stop();
+            }
             return;
         }
         self.rt.hold = false;
@@ -937,6 +983,13 @@ impl Supervisor {
             && s.config.peer_mode != "android"
         {
             s.start(false)
+        } else if s.config.peer_mode == "android" && s.rtl_ap() {
+            // The devourer group owner only runs at boot in the always-on modes.
+            if !s.config.paused_after_quit && s.effective_mode().is_always_on() {
+                s.start_ap()
+            } else {
+                s.stop()
+            }
         } else {
             s.stop();
             if !s.config.paused_after_quit && s.config.peer_mode == "android" {
@@ -1257,6 +1310,20 @@ impl Supervisor {
             "wake" => {
                 let retry = cmd["retry"] == true;
                 let ble = cmd["fromBle"] == true;
+                if s.rtl_ap() {
+                    // On-demand WLAN Direct group owner: a wake starts the AP,
+                    // except in off mode or while a Wi-Fi station is up.
+                    if !s.config.paused_after_quit
+                        && s.effective_mode() == NetMode::OnDemand
+                        && s.rt.net.is_none()
+                        && !s.rt.ap_radio
+                        && !s.rt.stopping
+                    {
+                        s.rt.hold = false;
+                        s.start_ap();
+                    }
+                    return replies;
+                }
                 if s.config.paused_after_quit
                     || s.config.mode == NetMode::Off
                     || s.config.peer_mode == "android"
@@ -1293,6 +1360,12 @@ impl Supervisor {
                 }
                 s.start(false)
             }
+            "ap-wake" => {
+                // On-demand sends ask for the group owner before dialling it.
+                if s.rtl_ap() && !s.config.paused_after_quit {
+                    s.start_ap();
+                }
+            }
             "mode" => {
                 if let Some(m) = cmd["mode"].as_str().and_then(NetMode::parse_wire) {
                     if s.mode_selection_noop(m) {
@@ -1313,8 +1386,24 @@ impl Supervisor {
                     if mode == "android" {
                         if s.rtl_ap() {
                             // RTL8812CU: the radio itself becomes the WLAN Direct
-                            // group owner; the card stays with nekodrop.
-                            s.start_ap();
+                            // group owner; the card stays with nekodrop. It follows
+                            // the mode exactly as the iPhone side does: dedicated
+                            // keeps it on, the other modes leave it off until needed.
+                            if !s.config.paused_after_quit {
+                                if s.effective_mode().is_always_on() {
+                                    if s.rt.net.is_some() {
+                                        s.relaunch();
+                                    } else {
+                                        s.start_ap();
+                                    }
+                                } else {
+                                    if s.rt.net.is_some() || s.rt.station {
+                                        s.rtl_drop_station();
+                                    }
+                                    s.stop_ap();
+                                    s.stop();
+                                }
+                            }
                         } else {
                             // Other cards: stop AWDL and return the card to
                             // Windows, which then hosts the shared Wi-Fi Direct
@@ -1325,7 +1414,11 @@ impl Supervisor {
                         let was_ap = s.rt.ap_radio;
                         s.stop_ap();
                         if was_ap {
-                            s.start(true);
+                            if s.effective_mode() == NetMode::Off {
+                                s.stop();
+                            } else {
+                                s.start(true);
+                            }
                         } else if should_resume_after_quit(s.effective_mode(), false) {
                             s.start(false);
                         }

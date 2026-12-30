@@ -60,10 +60,17 @@ pub fn fallback(wifi: &Value) -> Option<&'static str> {
     })
 }
 
-/// False for the simultaneous mode when the card in use cannot do it. An older
-/// service does not say, and a PC without a known card keeps every choice.
-pub fn selectable(wifi: &Value, mode: &str) -> bool {
+/// True when the card itself can stay online while using AirDrop. A card that
+/// cannot still offers the simultaneous mode: the service runs it as
+/// "only when sharing" and says so in `fallback`.
+pub fn supported(wifi: &Value, mode: &str) -> bool {
     mode != "concurrent" || wifi["concurrentSupported"] != false
+}
+
+/// Every mode is selectable. An older service does not report support, and a
+/// card without it runs the simultaneous mode on demand instead of refusing it.
+pub fn selectable(_wifi: &Value, _mode: &str) -> bool {
+    true
 }
 
 pub fn height(mode: &str) -> f32 {
@@ -169,12 +176,13 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
-    fn only_a_card_without_it_blocks_the_simultaneous_mode() {
-        assert!(selectable(&json!({}), "concurrent"));
-        assert!(selectable(&json!({"concurrentSupported":true}), "concurrent"));
+    fn a_card_without_it_runs_the_simultaneous_mode_on_demand() {
+        assert!(supported(&json!({}), "concurrent"));
+        assert!(supported(&json!({"concurrentSupported":true}), "concurrent"));
         let wifi = json!({"concurrentSupported":false});
-        assert!(!selectable(&wifi, "concurrent"));
-        assert!(["ondemand", "dedicated", "off"].iter().all(|m| selectable(&wifi, m)));
+        assert!(!supported(&wifi, "concurrent"));
+        assert!(["ondemand", "dedicated", "off"].iter().all(|m| supported(&wifi, m)));
+        assert!(["concurrent", "ondemand", "dedicated", "off"].iter().all(|m| selectable(&wifi, m)));
     }
 
     #[::core::prelude::v1::test]

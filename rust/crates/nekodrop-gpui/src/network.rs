@@ -135,11 +135,13 @@ impl Ui {
             let key = format!("mode.{mode}");
             let on = i == selected;
             let mut hint = L::t(&format!("{key}.hint"));
-            // The mode in use stays readable; it says what runs instead.
-            let enabled = on || mode_picture::selectable(frame, mode);
-            if !enabled {
+            // Every mode can be chosen; a card that cannot stay online while
+            // using AirDrop runs the simultaneous mode on demand and says so.
+            let enabled = mode_picture::selectable(frame, mode);
+            let native = mode_picture::supported(frame, mode);
+            if !native {
                 hint = L::t("mode.concurrent.unsupported");
-            } else if mode == "concurrent" && mode_picture::selectable(frame, mode) {
+            } else if mode == "concurrent" {
                 hint = format!("{} · {hint}", L::t("mode.recommended"));
             }
             let more = match mode {

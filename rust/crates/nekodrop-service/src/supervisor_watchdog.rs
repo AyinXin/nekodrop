@@ -329,17 +329,21 @@ impl SupervisorInner {
             self.last_use = now
         }
         let quick = self.config.quick_release_ondemand && self.rt.quick.is_some_and(|t| now >= t);
-        if self.effective_mode() == NetMode::OnDemand
-            && !self.rtl_ap()
-            && (quick
-                || age(now, self.last_use)
-                    > seconds(self.config.idle_seconds.clamp(15, 600) as u64))
-        {
+        let idle = quick
+            || age(now, self.last_use) > seconds(self.config.idle_seconds.clamp(15, 600) as u64);
+        let idle_ap = self.rtl_ap()
+            && self.effective_mode() == NetMode::OnDemand
+            && self.rt.ap_radio
+            && self.radio_holds.is_empty();
+        if self.effective_mode() == NetMode::OnDemand && idle && (!self.rtl_ap() || idle_ap) {
             self.note(if quick {
                 "stopping: the transfer is done"
             } else {
                 "stopping: idle"
             });
+            if idle_ap {
+                self.stop_ap();
+            }
             self.passive_wake_gate.begin_hand_back(now, quick);
             self.stop();
             return;
