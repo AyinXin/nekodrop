@@ -116,6 +116,10 @@ public sealed class Rtl8812UsbChip : IChipModule
     public IEnumerable<string> ChipArgs(RadioStart s)
     {
         var args = new List<string> { "--usb", $"{s.Profile.VendorId}:{s.Profile.DeviceId}".ToLowerInvariant() };
+        // RTL8812CU Wi-Fi station: the devourer radio daemon joins the network
+        // from sta.conf itself (TAP bridge, WPA2-PSK).
+        if (s.StaConf is { } sta)
+            args.AddRange(["--sta-config", sta]);
         if (s.Channel > 14 && s.Width == 40)
             args.AddRange(["--data-rate", "MCS7/40"]);
         return args;

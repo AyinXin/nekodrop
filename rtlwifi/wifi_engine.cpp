@@ -13,7 +13,11 @@
 #include "SelectedChannel.h"
 #include "SignalStop.h"
 #include "sta/BssTable.h"
+#include "sta/Ccmp.h"
+#pragma warning(push)
+#pragma warning(disable : 4100)
 #include "sta/StationSm.h"
+#pragma warning(pop)
 
 #include <algorithm>
 #include <array>
