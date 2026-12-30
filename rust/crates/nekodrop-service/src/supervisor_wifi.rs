@@ -192,7 +192,7 @@ impl SupervisorInner {
         automatic: Option<WifiAp>,
         now: Instant,
     ) -> &'static str {
-        if self.effective_mode() != NetMode::Concurrent {
+        if self.effective_mode() != NetMode::Concurrent && !self.station_switch() {
             return "needs concurrent mode";
         }
         let ssid = cmd["ssid"].as_str().unwrap_or("");

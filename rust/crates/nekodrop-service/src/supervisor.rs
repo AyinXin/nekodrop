@@ -376,6 +376,16 @@ impl SupervisorInner {
                 .chip,
         )
     }
+    /// The RTL8812CU runs its Wi-Fi station through the same devourer radio.
+    /// In the dedicated peer modes, connecting to Wi-Fi pauses the peer engine
+    /// (AirDrop / Android Direct); disconnecting resumes it.
+    fn station_switch(&self) -> bool {
+        self.effective_mode() == NetMode::Dedicated
+            && self
+                .active_profile
+                .as_ref()
+                .is_some_and(|p| p.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
+    }
     fn card(&mut self, c: &CardInfo) {
         self.active_profile = Some(c.profile.clone());
         self.active_instance_id = c.instance_id.clone();
@@ -692,6 +702,7 @@ impl SupervisorInner {
             "wifiError": self.wifi_error,
             "concurrentFallback": self.concurrent_fallback,
             "concurrentSupported": self.active_profile.is_none() || self.caps.supports_concurrent_wifi,
+            "stationSwitch": self.station_switch(),
             "networks": self.networks(),
             "known": known,
         })

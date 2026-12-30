@@ -100,6 +100,14 @@ impl Supervisor {
 
             s.effective_mode() == NetMode::Concurrent
         };
+        // Dedicated peer modes on the RTL8812CU: a Wi-Fi network chosen in the
+        // Wi-Fi page runs the devourer station in this radio. The peer engine
+        // (AirDrop, later Android Direct) is paused while it is connected; a
+        // relaunch without sta.conf resumes it.
+        let station_mode = concurrent || {
+            let s = self.lock();
+            s.station_switch() && s.config.peer_mode != "android" && s.rt.net.is_some()
+        };
         let native = fresh && !card::bound_to_proxy(&c);
         if native {
             let data = self.hw.native(&c);
@@ -200,7 +208,7 @@ impl Supervisor {
             }
             s.rt.card = Some(c.clone());
             s.rt.vendor_returned = false;
-            let n = if concurrent && !s.rt.user_off {
+            let n = if station_mode && !s.rt.user_off {
                 s.rt.net.clone()
             } else {
                 None

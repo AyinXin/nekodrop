@@ -1,0 +1,79 @@
+# Applies nekodrop's Wi-Fi station / scan changes to the RTL radio daemon.
+# The new sources live in the repository's rtlwifi/ directory; build-radio-rtl.ps1
+# copies them into third_party/winawdl/radio/rtlwifi before configuring.
+# Idempotent; exits with an error when an anchor moved.
+import pathlib
+import sys
+
+NL = chr(10)
+root = pathlib.Path(sys.argv[1])
+radio = root / 'radio' / 'winawdl_radio.cpp'
+text = radio.read_text(encoding='utf-8')
+
+def patch_once(src, old, new, what):
+    if new in src:
+        return src
+    if src.count(old) != 1:
+        sys.exit(f'winawdl_radio.cpp: anchor moved for {what} ({src.count(old)} matches)')
+    return src.replace(old, new, 1)
+
+# 1. include the engine header
+text = patch_once(text, '#include "reorder_buffer.h"',
+                  '#include "reorder_buffer.h"' + NL + '#include "rtlwifi/wifi_engine.h"', 'include')
+
+# 2. Options + --sta-config parsing
+text = patch_once(text,
+    '  std::string usb_id; /* nekodrop (USB): vid:pid, empty = PCIe */' + NL + '};',
+    '  std::string usb_id; /* nekodrop (USB): vid:pid, empty = PCIe */' + NL +
+    '  std::string sta_config; /* nekodrop: sta.conf, run the Wi-Fi station */' + NL + '};',
+    'Options')
+text = patch_once(text,
+    '    else if (argument == "--usb" && i + 1 < argc)' + NL + '      options.usb_id = argv[++i];',
+    '    else if (argument == "--usb" && i + 1 < argc)' + NL + '      options.usb_id = argv[++i];' + NL +
+    '    else if (argument == "--sta-config" && i + 1 < argc)' + NL + '      options.sta_config = argv[++i];',
+    'parse_options')
+
+# 3. stdin thread + station mode dispatch before the AWDL session
+text = patch_once(text,
+    '  Session session;' + NL + '  session.block_ack_enabled = options->block_ack;',
+    '  rtlwifi::start_stdin_thread();' + NL +
+    '  if (!options->sta_config.empty()) {' + NL +
+    '    const int rc = rtlwifi::run_station(*radio, options->sta_config, logger);' + NL +
+    '    g_devourer_should_stop = true;' + NL + '    return rc;' + NL + '  }' + NL +
+    '  Session session;' + NL + '  session.block_ack_enabled = options->block_ack;',
+    'station dispatch')
+
+# 4. AWDL scan requests on the pipe thread, before the blocking client read
+text = patch_once(text,
+    '    /* Frames wait in the card\'s ring while the client has more ready. */',
+    '    {' + NL + '      std::string scan_hex;' + NL +
+    '      if (rtlwifi::take_scan_request(scan_hex))' + NL +
+    '        rtlwifi::run_awdl_scan(radio, channel, session.width_mhz, scan_hex, logger);' + NL + '    }' + NL +
+    '    /* Frames wait in the card\'s ring while the client has more ready. */',
+    'scan hook')
+
+# 5. Wi-Fi scans consume frames while they are active (AWDL forwarding off)
+text = patch_once(text,
+    '    radio->StartRxLoop([&](const Packet &packet) {' + NL +
+    '      forward_received(packet, pipe, session, capture.get(), message);',
+    '    radio->StartRxLoop([&](const Packet &packet) {' + NL +
+    '      if (rtlwifi::scan_rx(packet)) return;' + NL +
+    '      forward_received(packet, pipe, session, capture.get(), message);',
+    'RX scan hook')
+
+radio.write_text(text, encoding='utf-8')
+
+# CMake: add the engine sources and the BCrypt/advapi32 libraries
+cmake = root / 'radio' / 'CMakeLists.txt'
+ctext = cmake.read_text(encoding='utf-8')
+if 'rtlwifi/wifi_engine.cpp' not in ctext:
+    anchor = 'target_include_directories(winawdl_radio PRIVATE "${WINAWDL_ROOT}/upstream/devourer/examples/common")'
+    if ctext.count(anchor) != 1:
+        sys.exit('radio/CMakeLists.txt: winawdl_radio include anchor moved')
+    extra = ('target_sources(winawdl_radio PRIVATE rtlwifi/win_crypto.cpp rtlwifi/wifi_engine.cpp rtlwifi/tap.cpp)' + NL +
+             'target_include_directories(winawdl_radio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/rtlwifi")' + NL +
+             'target_include_directories(winawdl_radio PRIVATE "${WINAWDL_ROOT}/upstream/devourer/src")' + NL +
+             'target_link_libraries(winawdl_radio PRIVATE bcrypt advapi32)')
+    ctext = ctext.replace(anchor, anchor + NL + extra, 1)
+    cmake.write_text(ctext, encoding='utf-8')
+print('patch-radio-wifi: applied')

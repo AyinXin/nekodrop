@@ -679,6 +679,14 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                 format!("{}:{}", adapted.profile.vendor_id, adapted.profile.device_id)
                     .to_ascii_lowercase(),
             );
+            // RTL8812CU Wi-Fi station: the devourer radio daemon joins the
+            // network from sta.conf (TAP bridge, WPA2-PSK) itself.
+            if chip == ChipKind::Rtl8812Usb {
+                if let Some(sta) = &adapted.sta_conf {
+                    args.push("--sta-config".to_string());
+                    args.push(sta.clone());
+                }
+            }
             // RTL8821CU: the default 7 hardware retries are exhausted inside the
             // iPhone's 100-600 ms AWDL pauses; a lost TCP ACK then stops an upload
             // until the 120 s read timeout. Use the descriptor maximum for every

@@ -89,7 +89,18 @@ if ($LASTEXITCODE -ne 0) { throw 'RTL8851BU runtime patch failed' }
 # RTL8812CU (0BDA:C812): Jaguar3 rtl8822c over USB, dispatched by the same
 # SYS_CFG2 chip-id path. Runs after the 8821CU patches it widens.
 & python -I "$PSScriptRoot\patch-radio-8812cu.py" $winawdl
-if ($LASTEXITCODE -ne 0) { throw 'RTL8851BU runtime patch failed' }
+if ($LASTEXITCODE -ne 0) { throw 'RTL8812CU bring-up patch failed' }
+
+# RTL8812CU Wi-Fi station (devourer's src/sta core): scanning, WPA2-PSK and the
+# TAP bridge for the Wi-Fi page, plus the Wi-Fi scan while the daemon is in AWDL
+# mode. The new sources are in this repository under rtlwifi/; copy them into
+# the fetched winawdl tree and wire them into its radio daemon.
+$wifiSrc = Join-Path $repo 'rtlwifi'
+$wifiDst = Join-Path $radioSrc 'rtlwifi'
+New-Item -ItemType Directory -Force $wifiDst | Out-Null
+Copy-Item (Join-Path $wifiSrc '*') $wifiDst -Recurse -Force
+& python -I "$PSScriptRoot\patch-radio-wifi.py" $winawdl
+if ($LASTEXITCODE -ne 0) { throw 'RTL Wi-Fi station patch failed' }
 
 $vcpkgCandidates = New-Object System.Collections.Generic.List[string]
 foreach ($c in $env:VCPKG_ROOT, $env:VCPKG_INSTALLATION_ROOT, 'C:\vcpkg') {

@@ -358,7 +358,10 @@ impl Ui {
         // page manages it through the WLAN service instead of the radio.
         let android_free = wifi["peerMode"].as_str() == Some("android")
             && !matches!(wifi["radio"].as_str(), Some("on") | Some("starting"));
-        if !android_free && !retained && (wifi["mode"] != "concurrent" || cannot) {
+        // RTL8812CU peer modes: the Wi-Fi page is usable; connecting pauses
+        // AirDrop / Android Direct until the network is disconnected.
+        let station_switch = wifi["stationSwitch"] == true;
+        if !android_free && !station_switch && !retained && (wifi["mode"] != "concurrent" || cannot) {
             let note = if dedicated {
                 L::t("wifi.dedicatedMode")
             } else if cannot {
