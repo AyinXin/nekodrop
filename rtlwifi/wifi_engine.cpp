@@ -366,7 +366,7 @@ int g_arm_tries = 0;
 uint32_t g_next_arm_ms = 0;
 bool g_join_ready = false;
 std::array<uint8_t, 6> g_join_bss{};
-uint32_t g_join_channel = 0;
+uint8_t g_join_channel = 0;
 
 uint8_t next_scan_channel(uint32_t now) {
   if ((uint32_t)(now - g_scan_switch_ms) >= kScanDwellMs) {
