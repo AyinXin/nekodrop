@@ -31,6 +31,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <iterator>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -353,17 +354,19 @@ void tune(IRadio& radio, uint8_t ch) {
   g_retune_ms.store(now_ms());
 }
 
-bool arm_identity(IRadio& radio, const uint8_t bssid[6]) {
-  if (g_armed && std::memcmp(g_armed_bssid.data(), bssid, 6) == 0) return true;
-  devourer::MacAddr own;
-  own.bytes = g_own;
-  devourer::MacAddr ap;
-  std::memcpy(ap.bytes.data(), bssid, 6);
-  if (!radio.SetStationIdentity(own, ap)) return false;
-  std::memcpy(g_armed_bssid.data(), bssid, 6);
-  g_armed = true;
-  return true;
-}
+// THE STATION IDENTITY IS ARMED OUTSIDE g_mu. IRadio control calls wait for
+// the RX callback to return, and the callback (on_rx) takes g_mu - a control
+// call under g_mu would deadlock against its own RX thread. So the loop picks
+// the BSS under the lock, arms here on the main thread (with retries), and
+// joins on a later pass once the arm is in. g_armed / the pending-arm state
+// below are main-thread-only.
+bool g_have_pending_arm = false;
+std::array<uint8_t, 6> g_pending_arm{};
+int g_arm_tries = 0;
+uint32_t g_next_arm_ms = 0;
+bool g_join_ready = false;
+std::array<uint8_t, 6> g_join_bss{};
+uint32_t g_join_channel = 0;
 
 uint8_t next_scan_channel(uint32_t now) {
   if ((uint32_t)(now - g_scan_switch_ms) >= kScanDwellMs) {
@@ -373,7 +376,7 @@ uint8_t next_scan_channel(uint32_t now) {
   return kScanChannels[g_scan_idx];
 }
 
-uint8_t supervise(IRadio& radio, uint32_t now) {
+uint8_t supervise(uint32_t now) {
   const auto st = g_sm.state();
   if (g_sta_scan_active.load()) {
     if ((int32_t)(now - g_sta_scan_until) >= 0) {
@@ -386,6 +389,27 @@ uint8_t supervise(IRadio& radio, uint32_t now) {
   }
   if (st != StationSm::State::Idle && st != StationSm::State::Failed)
     return g_sm.channel() ? g_sm.channel() : g_tuned.load();
+  // The main thread armed the identity for this BSS: join it now.
+  if (g_join_ready) {
+    const BssEntry* e = g_bss.find(g_join_bss.data());
+    const bool usable = e && e->info.ssid == g_ssid &&
+                        (g_open || devourer::sta::bss_is_wpa2_psk(e->info));
+    if (!usable) {
+      g_join_ready = false;
+    } else {
+      uint8_t snonce[32];
+      if (!g_open && !random_bytes(snonce, sizeof snonce)) {
+        g_join_ready = false;
+        return g_join_channel;
+      }
+      g_join_ready = false;
+      if (g_sm.join(*e, g_open ? nullptr : snonce, now))
+        return e->info.channel ? e->info.channel : g_join_channel;
+      g_next_join_ms = now + kJoinBackoffMs;
+      return g_join_channel;
+    }
+  }
+  if (g_have_pending_arm) return g_join_channel;  // the main thread is arming
   if ((int32_t)(now - g_next_join_ms) < 0) {
     const uint8_t chan = next_scan_channel(now);
     if ((uint32_t)(now - g_last_probe_ms) >= 150) { probe_locked(chan); g_last_probe_ms = now; }
@@ -405,14 +429,28 @@ uint8_t supervise(IRadio& radio, uint32_t now) {
     if ((uint32_t)(now - g_last_probe_ms) >= 150) { probe_locked(chan); g_last_probe_ms = now; }
     return chan;
   }
-  if (!arm_identity(radio, e->info.bssid)) return g_tuned.load();
-  uint8_t snonce[32];
-  if (!g_open && !random_bytes(snonce, sizeof snonce)) return g_tuned.load();
-  if (!g_sm.join(*e, g_open ? nullptr : snonce, now)) {
-    g_next_join_ms = now + kJoinBackoffMs;
-    return g_tuned.load();
+  const uint8_t chan = e->info.channel ? e->info.channel : g_tuned.load();
+  // Already armed for this BSS (a re-join): join straight away.
+  if (g_armed && std::memcmp(g_armed_bssid.data(), e->info.bssid, 6) == 0) {
+    uint8_t snonce[32];
+    if (!g_open && !random_bytes(snonce, sizeof snonce)) return chan;
+    if (!g_sm.join(*e, g_open ? nullptr : snonce, now)) {
+      g_next_join_ms = now + kJoinBackoffMs;
+    }
+    return chan;
   }
-  return e->info.channel ? e->info.channel : g_tuned.load();
+  // A NEW BSS: the main thread arms the identity for it; the join follows on a
+  // later pass, once the arm is in - the arm is what makes the card ACK the
+  // AP's frames, and an AP acts on an association only once its response ACK
+  // is in.
+  if (!g_have_pending_arm) {
+    g_have_pending_arm = true;
+    std::memcpy(g_pending_arm.data(), e->info.bssid, 6);
+    g_arm_tries = 0;
+    g_next_arm_ms = 0;
+    g_join_channel = chan;
+  }
+  return g_join_channel;
 }
 
 unsigned emit_station_bss(Logger& logger) {
@@ -600,6 +638,7 @@ int run_station(IRadio& radio, const std::string& sta_conf,
       if (g_sm.state() == StationSm::State::Connected) g_sm.leave(1);
     }
     uint8_t want = 0;
+    std::vector<std::vector<uint8_t>> outgoing;
     {
       std::lock_guard<std::mutex> l(g_mu);
       g_sm.tick(now);
@@ -611,20 +650,45 @@ int run_station(IRadio& radio, const std::string& sta_conf,
       }
       std::vector<uint8_t> f;
       while (g_sm.pop_tx(&f)) enqueue_mpdu(std::move(f));
-      want = supervise(radio, now);
+      want = supervise(now);
       if (g_sta_scan_report && !g_sta_scan_active.load()) {
         g_sta_scan_report = false;
         logger->warn("radio: event: scan-started");
         const unsigned n = emit_station_bss(*logger);
         logger->warn("radio: event: scan-done {}", n);
       }
-      while (!g_out.empty()) {
-        std::vector<uint8_t> frame = std::move(g_out.front());
-        g_out.pop_front();
-        radio.send_packet(frame.data(), frame.size());
+      outgoing.assign(std::make_move_iterator(g_out.begin()),
+                      std::make_move_iterator(g_out.end()));
+      g_out.clear();
+    }
+    // Radio calls stay outside g_mu: they wait for the RX callback, which
+    // takes g_mu. Tune FIRST, so frames queued by a join air on the BSS's
+    // channel.
+    if (want && want != g_tuned.load()) tune(radio, want);
+    for (const auto& frame : outgoing)
+      radio.send_packet(frame.data(), frame.size());
+    // The pending arm: outside g_mu (see the note at the state above), with a
+    // bounded retry like the station client's.
+    if (g_have_pending_arm && (int32_t)(now - g_next_arm_ms) >= 0) {
+      devourer::MacAddr own, ap;
+      own.bytes = g_own;
+      std::memcpy(ap.bytes.data(), g_pending_arm.data(), 6);
+      if (radio.SetStationIdentity(own, ap)) {
+        std::memcpy(g_armed_bssid.data(), g_pending_arm.data(), 6);
+        g_armed = true;
+        std::lock_guard<std::mutex> l(g_mu);
+        g_have_pending_arm = false;
+        g_join_ready = true;
+      } else {
+        g_arm_tries++;
+        g_next_arm_ms = now + 1000;
+        if (g_arm_tries >= 5) {
+          std::lock_guard<std::mutex> l(g_mu);
+          g_have_pending_arm = false;
+          g_next_join_ms = now + kJoinBackoffMs;
+        }
       }
     }
-    if (want && want != g_tuned.load()) tune(radio, want);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
   }
 
@@ -633,6 +697,8 @@ int run_station(IRadio& radio, const std::string& sta_conf,
   g_tap.set_connected(false);
   radio.StopRxLoop();
   rx.join();
+  // The RX thread is gone, so this control call cannot deadlock.
+  if (g_armed) radio.ClearStationIdentity();
   radio.Stop();
   return 0;
 }

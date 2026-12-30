@@ -68,7 +68,9 @@ bool WinCrypto::aes_ccm(bool encrypt, const uint8_t key[16],
   if (!nt_ok(BCryptGenerateSymmetricKey(alg.h, &key_h, nullptr, 0,
                                         (PUCHAR)key, 16, 0)))
     return false;
-  UCHAR mac[13] = {};
+  // Single-shot calls only: pbMacContext must stay NULL here (it carries the
+  // intermediate MAC of a MULTI-call stream; non-NULL on one call fails with
+  // STATUS_INVALID_PARAMETER and would silently kill the whole data plane).
   UCHAR dummy = 0;
   BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
   BCRYPT_INIT_AUTH_MODE_INFO(info);
@@ -78,8 +80,6 @@ bool WinCrypto::aes_ccm(bool encrypt, const uint8_t key[16],
   info.cbAuthData = (ULONG)aad_len;
   info.pbTag = tag;
   info.cbTag = 8;
-  info.pbMacContext = mac;
-  info.cbMacContext = sizeof(mac);
   PUCHAR src = (PUCHAR)(in && in_len ? in : &dummy);
   PUCHAR dst = out ? out : &dummy;
   ULONG written = 0;

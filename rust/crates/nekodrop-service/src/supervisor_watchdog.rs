@@ -271,7 +271,12 @@ impl SupervisorInner {
         });
         let startup_timed_out = self.state == RadioState::Starting
             && age(now, self.started_at) > if slow_start { seconds(180) } else { seconds(60) };
-        if !radio || self.state == RadioState::On && !awdl || startup_timed_out {
+        // A station-only radio (RTL8812CU running the devourer Wi-Fi station)
+        // has no awdld half: an absent awdld is not a fault there.
+        if !radio
+            || self.state == RadioState::On && !awdl && !self.station_only_radio()
+            || startup_timed_out
+        {
             if self.state == RadioState::Starting
                 && (!radio || startup_timed_out)
                 && self.traits().restore_driver_on_failed_start
@@ -767,6 +772,7 @@ impl Supervisor {
                         && !slow_start)
                 && s.rt.switch.is_none()
                 && !s.rt.retained
+                && !s.station_only_radio()
                 && s.rt.retry_at.is_none()
                 && !s.rt.awdl_started
         };

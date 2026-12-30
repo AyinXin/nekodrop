@@ -386,6 +386,18 @@ impl SupervisorInner {
                 .as_ref()
                 .is_some_and(|p| p.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
     }
+    /// True when the radio process itself runs the devourer Wi-Fi station
+    /// (RTL8812CU in a dedicated peer mode): that launch has no awdld half,
+    /// so the watchdog must not wait for one and awdld must not be spawned.
+    fn station_only_radio(&self) -> bool {
+        self.rt.station
+            && self.effective_mode() == NetMode::Dedicated
+            && self
+                .rt
+                .card
+                .as_ref()
+                .is_some_and(|c| c.profile.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
+    }
     fn card(&mut self, c: &CardInfo) {
         self.active_profile = Some(c.profile.clone());
         self.active_instance_id = c.instance_id.clone();

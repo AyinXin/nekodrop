@@ -33,15 +33,25 @@ text = patch_once(text,
     '    else if (argument == "--sta-config" && i + 1 < argc)' + NL + '      options.sta_config = argv[++i];',
     'parse_options')
 
-# 3. stdin thread + station mode dispatch before the AWDL session
-text = patch_once(text,
-    '  Session session;' + NL + '  session.block_ack_enabled = options->block_ack;',
-    '  rtlwifi::start_stdin_thread();' + NL +
-    '  if (!options->sta_config.empty()) {' + NL +
-    '    const int rc = rtlwifi::run_station(*radio, options->sta_config, logger);' + NL +
-    '    g_devourer_should_stop = true;' + NL + '    return rc;' + NL + '  }' + NL +
-    '  Session session;' + NL + '  session.block_ack_enabled = options->block_ack;',
-    'station dispatch')
+# 3. stdin thread + station mode dispatch before the AWDL session. The service
+#    marks the radio On only on its "ready on channel" line; a station launch
+#    never reaches the AWDL one below, so the dispatch says it first.
+STATION_ANCHOR = '  Session session;' + NL + '  session.block_ack_enabled = options->block_ack;'
+STATION_CALL = '    const int rc = rtlwifi::run_station(*radio, options->sta_config, logger);'
+READY_LINE = '    logger->info("radio: ready on channel {}, Wi-Fi station", channel);'
+if 'rtlwifi::run_station(*radio' in text:
+    # An earlier revision is applied: add the Ready line when it is missing.
+    if 'Wi-Fi station", channel' not in text:
+        if text.count(STATION_CALL) != 1:
+            sys.exit('winawdl_radio.cpp: station dispatch anchor moved (upgrade)')
+        text = text.replace(STATION_CALL, READY_LINE + NL + STATION_CALL, 1)
+else:
+    text = patch_once(text, STATION_ANCHOR,
+        '  rtlwifi::start_stdin_thread();' + NL +
+        '  if (!options->sta_config.empty()) {' + NL + READY_LINE + NL + STATION_CALL + NL +
+        '    g_devourer_should_stop = true;' + NL + '    return rc;' + NL + '  }' + NL +
+        STATION_ANCHOR,
+        'station dispatch')
 
 # 4. AWDL scan requests on the pipe thread, before the blocking client read
 text = patch_once(text,
