@@ -271,6 +271,10 @@ impl HardwareBackend for MockHardwareBackend {
         self.record("apply-ipv4");
         Ok("sta.conf".into())
     }
+    fn ap(&self, ssid: &str, _: &str, _: &ServiceConfig, _: &str, _: Option<&Adapter>) -> Result<String> {
+        self.record(&format!("ap:{ssid}"));
+        Ok("ap.conf".into())
+    }
     fn release(&self, _: Uuid) -> Result<()> {
         self.record("release");
         Ok(())

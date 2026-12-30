@@ -70,6 +70,7 @@ impl Supervisor {
             let generation = s.rt.generation;
             s.rt.generation += 1;
             s.rt.station = false;
+            s.rt.ap_radio = false;
             s.rt.retained = false;
             let preferred =
                 s.rt.net

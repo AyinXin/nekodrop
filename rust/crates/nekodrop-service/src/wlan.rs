@@ -216,6 +216,28 @@ pub fn write_sta_config(
     atomic(&file, text.as_bytes())?;
     Ok(file)
 }
+/// `ap.conf` for the devourer WLAN Direct group owner: a WPA2-PSK access point
+/// on `channel` whose IP traffic bridges to the TAP adapter `tap`.
+pub fn write_ap_config(
+    dir: &Path,
+    ssid: &str,
+    passphrase: &str,
+    channel: u8,
+    tap: &str,
+) -> io::Result<PathBuf> {
+    if [ssid, passphrase, tap].into_iter().any(has_line_break_or_null) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let text = format!(
+        "ssid={ssid}\r\npassphrase={passphrase}\r\nchannel={channel}\r\ntap={tap}\r\n"
+    );
+    check(dir)?;
+    let run = dir.join("run");
+    secure_dir(&run)?;
+    let file = run.join("ap.conf");
+    atomic(&file, text.as_bytes())?;
+    Ok(file)
+}
 fn sta_text(n: &WlanNetwork, tap: &str, accel: bool, he: bool, mac: &str) -> io::Result<String> {
     let pass = n.passphrase.as_deref().unwrap_or_default();
     if [

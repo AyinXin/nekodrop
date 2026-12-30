@@ -316,6 +316,7 @@ impl SupervisorInner {
         }
         let quick = self.config.quick_release_ondemand && self.rt.quick.is_some_and(|t| now >= t);
         if self.effective_mode() == NetMode::OnDemand
+            && !self.rtl_ap()
             && (quick
                 || age(now, self.last_use)
                     > seconds(self.config.idle_seconds.clamp(15, 600) as u64))

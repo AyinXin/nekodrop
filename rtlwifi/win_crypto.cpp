@@ -46,6 +46,25 @@ bool aes_ecb_decrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16
   return nt_ok(st) && written == 16;
 }
 
+// One AES-ECB encrypt of a single 16-byte block, for RFC 3394 wrap.
+bool aes_ecb_encrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]) {
+  Alg alg;
+  if (!open_alg(alg, BCRYPT_AES_ALGORITHM, 0)) return false;
+  if (!nt_ok(BCryptSetProperty(alg.h, BCRYPT_CHAINING_MODE,
+                              (PUCHAR)BCRYPT_CHAIN_MODE_ECB,
+                              sizeof(BCRYPT_CHAIN_MODE_ECB), 0)))
+    return false;
+  BCRYPT_KEY_HANDLE key_h = nullptr;
+  if (!nt_ok(BCryptGenerateSymmetricKey(alg.h, &key_h, nullptr, 0,
+                                        (PUCHAR)key, 16, 0)))
+    return false;
+  ULONG written = 0;
+  const NTSTATUS st = BCryptEncrypt(key_h, (PUCHAR)in, 16, nullptr, nullptr, 0,
+                                    out, 16, &written, 0);
+  BCryptDestroyKey(key_h);
+  return nt_ok(st) && written == 16;
+}
+
 }  // namespace
 
 bool random_bytes(uint8_t* out, size_t len) {
@@ -147,6 +166,33 @@ bool WinCrypto::aes_key_unwrap(const uint8_t* kek, size_t kek_len,
   static const uint8_t iv[8] = {0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6};
   if (std::memcmp(a, iv, 8) != 0) return false;
   std::memcpy(out, r.data(), r.size());
+  return true;
+}
+
+bool aes_key_wrap(const uint8_t kek[16], const uint8_t* in, size_t in_len,
+                  uint8_t* out, size_t out_cap) {
+  if (!in || !out || in_len == 0 || (in_len % 8) != 0 || out_cap < in_len + 8)
+    return false;
+  const size_t n = in_len / 8;
+  uint8_t a[8] = {0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6, 0xa6};
+  std::vector<uint8_t> r(in_len);
+  std::memcpy(r.data(), in, in_len);
+  for (size_t j = 0; j < 6; j++) {
+    for (size_t i = 0; i < n; i++) {
+      uint8_t block[16], cipher[16];
+      std::memcpy(block, a, 8);
+      std::memcpy(block + 8, r.data() + i * 8, 8);
+      if (!aes_ecb_encrypt(kek, block, cipher)) return false;
+      const uint64_t t = (uint64_t)n * (uint64_t)j + (uint64_t)i + 1;
+      for (int k = 0; k < 8; k++) {
+        const uint8_t tv = (uint8_t)((t >> (56 - 8 * k)) & 0xff);
+        a[k] = (uint8_t)(cipher[k] ^ tv);
+      }
+      std::memcpy(r.data() + i * 8, cipher + 8, 8);
+    }
+  }
+  std::memcpy(out, a, 8);
+  std::memcpy(out + 8, r.data(), in_len);
   return true;
 }
 

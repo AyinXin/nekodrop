@@ -134,6 +134,18 @@ pub trait HardwareBackend: Send + Sync {
         cfg: &ServiceConfig,
         instance: &str,
     ) -> Result<String>;
+    /// Writes `ap.conf` for the devourer WLAN Direct group owner (android
+    /// peer mode) and returns its path.
+    fn ap(
+        &self,
+        _ssid: &str,
+        _psk: &str,
+        _cfg: &ServiceConfig,
+        _instance: &str,
+        _tap: Option<&Adapter>,
+    ) -> Result<String> {
+        Err("this radio backend cannot host a WLAN Direct access point".into())
+    }
     fn release(&self, id: Uuid) -> Result<()>;
     fn has_gateway(&self, id: Uuid) -> bool;
     fn ping(&self, id: Uuid) -> Gateway;
@@ -240,6 +252,9 @@ struct SupervisorRuntime {
     ap: Option<crate::wfd_ap::ApSession>,
     ap_ssid: String,
     ap_psk: String,
+    /// The RTL8812CU radio process hosts the WLAN Direct group owner
+    /// (`--ap-config ap.conf`) instead of Windows' WinRT publisher.
+    ap_radio: bool,
 }
 impl SupervisorRuntime {
     fn new(known: KnownNetworks, now: Instant) -> Self {
@@ -314,6 +329,7 @@ impl SupervisorRuntime {
             ap: None,
             ap_ssid: String::new(),
             ap_psk: String::new(),
+            ap_radio: false,
         }
     }
 }
@@ -377,26 +393,34 @@ impl SupervisorInner {
         )
     }
     /// The RTL8812CU runs its Wi-Fi station through the same devourer radio.
+    fn rtl_active(&self) -> bool {
+        self.active_profile
+            .as_ref()
+            .is_some_and(|p| p.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
+    }
+    /// The RTL8812CU runs its Wi-Fi station through the same devourer radio.
     /// In the dedicated peer modes, connecting to Wi-Fi pauses the peer engine
     /// (AirDrop / Android Direct); disconnecting resumes it.
     fn station_switch(&self) -> bool {
-        self.effective_mode() == NetMode::Dedicated
-            && self
-                .active_profile
-                .as_ref()
-                .is_some_and(|p| p.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
+        self.effective_mode() == NetMode::Dedicated && self.rtl_active()
     }
-    /// True when the radio process itself runs the devourer Wi-Fi station
-    /// (RTL8812CU in a dedicated peer mode): that launch has no awdld half,
-    /// so the watchdog must not wait for one and awdld must not be spawned.
+    /// Android peer mode on the RTL8812CU: the group owner runs inside the
+    /// devourer radio (the card stays with nekodrop, no WinRT hotspot).
+    fn rtl_ap(&self) -> bool {
+        self.config.peer_mode == "android" && self.rtl_active()
+    }
+    /// True when the radio process itself runs the devourer Wi-Fi station or
+    /// the WLAN Direct AP (RTL8812CU): that launch has no awdld half, so the
+    /// watchdog must not wait for one and awdld must not be spawned.
     fn station_only_radio(&self) -> bool {
-        self.rt.station
-            && self.effective_mode() == NetMode::Dedicated
+        (self.rt.station || self.rt.ap_radio)
             && self
                 .rt
                 .card
                 .as_ref()
                 .is_some_and(|c| c.profile.chip == crate::card_catalog::ChipKind::Rtl8812Usb)
+            && (self.effective_mode() == NetMode::Dedicated
+                || self.config.peer_mode == "android")
     }
     fn card(&mut self, c: &CardInfo) {
         self.active_profile = Some(c.profile.clone());
@@ -418,7 +442,26 @@ impl SupervisorInner {
     /// card must be under Windows' own driver for WinRT to advertise, which the
     /// hand-back before this point guarantees.
     fn start_ap(&mut self) {
-        if self.rt.ap.is_some() || self.config.peer_mode != "android" {
+        if self.config.peer_mode != "android" {
+            return;
+        }
+        if self.rtl_ap() {
+            // The devourer radio is the group owner: launch it with ap.conf
+            // unless it already runs the AP or the Wi-Fi station has paused it.
+            if self.rt.ap_ssid.is_empty() {
+                let id = uuid::Uuid::new_v4().simple().to_string();
+                self.rt.ap_ssid = format!("nekodrop-{}", &id[..4]);
+                self.rt.ap_psk = id[8..20].to_string();
+            }
+            if !self.rt.ap_radio {
+                self.rt.ap_radio = true;
+                self.rt.retained = false;
+                self.note("android peer mode: hosting the WLAN Direct group owner on the radio");
+                self.queue(Work::Launch(self.channel()));
+            }
+            return;
+        }
+        if self.rt.ap.is_some() {
             return;
         }
         let id = uuid::Uuid::new_v4().simple().to_string();
@@ -434,14 +477,32 @@ impl SupervisorInner {
             session.stop();
             self.note("android peer mode: hotspot stopped");
         }
+        if self.rt.ap_radio {
+            self.rt.ap_radio = false;
+            self.note("android peer mode: hotspot stopped");
+        }
         self.rt.ap_ssid.clear();
         self.rt.ap_psk.clear();
     }
     fn ap_fields(&self) -> (String, String, String) {
-        match &self.rt.ap {
-            Some(session) => (session.ssid.clone(), session.psk.clone(), session.state()),
-            None => (String::new(), String::new(), String::new()),
+        if let Some(session) = &self.rt.ap {
+            return (session.ssid.clone(), session.psk.clone(), session.state());
         }
+        if self.rtl_ap() && !self.rt.ap_ssid.is_empty() {
+            // Paused while the devourer station is joined to a Wi-Fi network.
+            let state = if !self.rt.ap_radio {
+                "paused"
+            } else {
+                match self.state {
+                    RadioState::On => "on",
+                    RadioState::Starting => "starting",
+                    RadioState::Error => "unavailable: radio error",
+                    RadioState::Off => "starting",
+                }
+            };
+            return (self.rt.ap_ssid.clone(), self.rt.ap_psk.clone(), state.to_string());
+        }
+        (String::new(), String::new(), String::new())
     }
     fn note(&mut self, line: impl Into<String>) {
         if self.rt.notes.len() < 32 {
@@ -491,7 +552,7 @@ impl SupervisorInner {
     fn start(&mut self, restart: bool) {
         if self.config.paused_after_quit
             || self.effective_mode() == NetMode::Off
-            || self.config.peer_mode == "android"
+            || (self.config.peer_mode == "android" && !self.rtl_ap())
         {
             return;
         }
@@ -532,6 +593,10 @@ impl SupervisorInner {
         }
         let prev = self.effective_mode();
         self.config.mode = m;
+        if self.rtl_ap() {
+            // The android group owner is independent of the AirDrop mode.
+            return;
+        }
         self.rt.hold = false;
         self.rt.quick = None;
         self.concurrent_fallback.clear();
@@ -714,7 +779,7 @@ impl SupervisorInner {
             "wifiError": self.wifi_error,
             "concurrentFallback": self.concurrent_fallback,
             "concurrentSupported": self.active_profile.is_none() || self.caps.supports_concurrent_wifi,
-            "stationSwitch": self.station_switch(),
+            "stationSwitch": self.station_switch() || self.rtl_ap(),
             "networks": self.networks(),
             "known": known,
         })
@@ -1229,13 +1294,22 @@ impl Supervisor {
                     s.config.peer_mode = mode.to_string();
                     save = true;
                     if mode == "android" {
-                        // Android direct mode: stop AWDL and return the card to
-                        // Windows, which then hosts the shared Wi-Fi Direct
-                        // hotspot every brand's protocol rides on.
-                        s.stop();
+                        if s.rtl_ap() {
+                            // RTL8812CU: the radio itself becomes the WLAN Direct
+                            // group owner; the card stays with nekodrop.
+                            s.start_ap();
+                        } else {
+                            // Other cards: stop AWDL and return the card to
+                            // Windows, which then hosts the shared Wi-Fi Direct
+                            // hotspot every brand's protocol rides on.
+                            s.stop();
+                        }
                     } else {
+                        let was_ap = s.rt.ap_radio;
                         s.stop_ap();
-                        if should_resume_after_quit(s.effective_mode(), false) {
+                        if was_ap {
+                            s.start(true);
+                        } else if should_resume_after_quit(s.effective_mode(), false) {
                             s.start(false);
                         }
                     }

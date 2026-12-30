@@ -5,8 +5,9 @@ impl SupervisorInner {
         if self.rt.wanted
             && !self.rt.retained
             && !self.rt.stopping
-            && self.effective_mode() != NetMode::Off
-            && self.config.peer_mode != "android"
+            && (self.rtl_ap()
+                || self.effective_mode() != NetMode::Off
+                    && self.config.peer_mode != "android")
         {
             self.queue(Work::Launch(self.channel()))
         }
@@ -100,13 +101,13 @@ impl Supervisor {
 
             s.effective_mode() == NetMode::Concurrent
         };
-        // Dedicated peer modes on the RTL8812CU: a Wi-Fi network chosen in the
-        // Wi-Fi page runs the devourer station in this radio. The peer engine
-        // (AirDrop, later Android Direct) is paused while it is connected; a
-        // relaunch without sta.conf resumes it.
+        // RTL8812CU: a Wi-Fi network chosen in the Wi-Fi page runs the devourer
+        // station in this radio, in the dedicated peer modes and in android
+        // mode. The peer engine (AirDrop, or the WLAN Direct group owner) is
+        // paused while it is connected; a relaunch without sta.conf resumes it.
         let station_mode = concurrent || {
             let s = self.lock();
-            s.station_switch() && s.config.peer_mode != "android" && s.rt.net.is_some()
+            (s.station_switch() || s.rtl_ap()) && s.rt.net.is_some()
         };
         let native = fresh && !card::bound_to_proxy(&c);
         if native {
@@ -228,7 +229,11 @@ impl Supervisor {
             s.ssid = n.as_ref().map(|n| n.ssid.clone()).unwrap_or_default();
             (n, s.launch_config(), s.rt.generation)
         };
-        let tap = net.as_ref().and_then(|_| self.hw.tap());
+        let tap = if net.is_some() || self.lock().rtl_ap() {
+            self.hw.tap()
+        } else {
+            None
+        };
         if self.lock().rt.epoch != epoch {
             return Ok(());
         }
@@ -275,6 +280,30 @@ impl Supervisor {
             s.wifi = "failed".into();
             s.wifi_error = "a dedicated TAP-Windows adapter was not found".into()
         }
+        // Android peer mode on the RTL8812CU without a Wi-Fi network chosen:
+        // the devourer radio hosts the WLAN Direct group owner itself.
+        let ap_role = self.lock().rtl_ap() && net.is_none();
+        let has_sta = sta.is_some();
+        let mut ap = None;
+        if ap_role && sta.is_none() {
+            match &tap {
+                Some(t) => {
+                    let (ssid, psk) = {
+                        let s = self.lock();
+                        (s.rt.ap_ssid.clone(), s.rt.ap_psk.clone())
+                    };
+                    if !ssid.is_empty() {
+                        ap = Some(self.hw.ap(&ssid, &psk, &cfg, &c.instance_id, Some(t))?);
+                    }
+                }
+                None => {
+                    let mut s = self.lock();
+                    s.rt.ap_radio = true;
+                    s.wifi_error = "a dedicated TAP-Windows adapter was not found".into();
+                    s.note("android peer mode: WLAN Direct needs a TAP adapter");
+                }
+            }
+        }
 
         let ch = radio_backends::chip_channel_for(
             c.profile.chip,
@@ -294,6 +323,7 @@ impl Supervisor {
         start.instance_id = Some(c.instance_id.clone());
         start.country = cfg.country;
         start.sta_conf = sta;
+        start.ap_conf = ap;
         start.aggregate = true;
         start.fast_unlock = cfg.fast_unlock;
         start.coex_plan = cfg.coex_plan;
@@ -320,7 +350,8 @@ impl Supervisor {
             s.rx_awdl = 0;
             s.tx_stall.reset();
             s.rx_deaf.reset();
-            s.rt.station = id.is_some();
+            s.rt.station = has_sta;
+            s.rt.ap_radio = ap_role;
             self.save(&s)
         }
         self.log(&format!("starting {} on channel {ch}", launch.exe_name));

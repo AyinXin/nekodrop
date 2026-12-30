@@ -228,6 +228,9 @@ pub struct RadioStart {
     pub channel: i32,
     pub country: String,
     pub sta_conf: Option<String>,
+    /// `ap.conf` for the devourer WLAN Direct group owner (android peer mode
+    /// on the RTL8812CU): the radio daemon beacons and serves the AP itself.
+    pub ap_conf: Option<String>,
     pub aggregate: bool,
     pub fast_unlock: bool,
     pub coex_plan: bool,
@@ -250,6 +253,7 @@ impl RadioStart {
             channel,
             country: String::new(),
             sta_conf: None,
+            ap_conf: None,
             aggregate: false,
             fast_unlock: false,
             coex_plan: false,
@@ -685,6 +689,10 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                 if let Some(sta) = &adapted.sta_conf {
                     args.push("--sta-config".to_string());
                     args.push(sta.clone());
+                }
+                if let Some(ap) = &adapted.ap_conf {
+                    args.push("--ap-config".to_string());
+                    args.push(ap.clone());
                 }
             }
             // RTL8821CU: the default 7 hardware retries are exhausted inside the

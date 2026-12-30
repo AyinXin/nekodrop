@@ -407,6 +407,22 @@ impl HardwareBackend for WindowsHardwareBackend {
         wlan_ipv4::apply_to_station(&self.data, t.id);
         Ok(p.to_string_lossy().into_owned())
     }
+    fn ap(
+        &self,
+        ssid: &str,
+        psk: &str,
+        _cfg: &ServiceConfig,
+        _instance: &str,
+        tap: Option<&Adapter>,
+    ) -> Result<String> {
+        let Some(t) = tap else {
+            return Err("a dedicated TAP-Windows adapter was not found".into());
+        };
+        wlan_ipv4::set_ap_address(&t.name);
+        let p = wlan::write_ap_config(&self.data, ssid, psk, 6, &t.radio_id)
+            .map_err(|e| e.to_string())?;
+        Ok(p.to_string_lossy().into_owned())
+    }
     fn release(&self, id: Uuid) -> Result<()> {
         tap_net::release_tap_net(id)
     }

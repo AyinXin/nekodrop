@@ -25,4 +25,10 @@ class WinCrypto final : public devourer::sta::CryptoOps {
 // BCryptGenRandom with the system preferred RNG.
 bool random_bytes(uint8_t* out, size_t len);
 
+// RFC 3394 AES-128 key wrap (the AP half of the GTK delivery in msg3, where
+// the station's supplicant unwraps). `in_len` must be a non-zero multiple of
+// 8 and `out` must hold `in_len + 8` bytes.
+bool aes_key_wrap(const uint8_t kek[16], const uint8_t* in, size_t in_len,
+                  uint8_t* out, size_t out_cap);
+
 }  // namespace rtlwifi

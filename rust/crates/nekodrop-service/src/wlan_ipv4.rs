@@ -155,6 +155,19 @@ pub fn set_dns(name: &str, dns: Vec<String>) -> bool {
     .into_iter()
     .fold(true, |a, c| netsh(c) & a)
 }
+/// Static address for the TAP adapter while the devourer radio hosts the WLAN
+/// Direct group owner: the AP answers for 192.168.99.1 and leases .2.
+pub fn set_ap_address(name: &str) -> bool {
+    netsh(vec![
+        "set".into(),
+        "address".into(),
+        format!("name={name}"),
+        "source=static".into(),
+        "address=192.168.99.1".into(),
+        "mask=255.255.255.0".into(),
+        "gateway=none".into(),
+    ])
+}
 pub fn dhcp_args(name: &str, what: &str) -> Vec<String> {
     vec![
         "set".into(),
