@@ -82,10 +82,10 @@ fn glyph(ch: &'static str, size: f32, color: Rgba) -> Div {
 
 /// One satellite per visible orbit: (name, icon glyph, orbit index, start angle rad, angular speed rad/s).
 const DEVICES: [(&str, &str, usize, f32, f32); 4] = [
-    ("Mate 60 Pro", "\u{e8ea}", 1, 3.6, 0.20),
-    ("iPhone 16 Pro", "\u{e8ea}", 3, -0.9, -0.13),
-    ("MatePad Pro", "\u{e70a}", 2, 2.4, 0.16),
-    ("MateBook", "\u{e7f8}", 0, 0.6, -0.26),
+    ("Mate 60 Pro", "\u{e8ea}", 1, 3.6, 0.10),
+    ("iPhone 16 Pro", "\u{e8ea}", 3, 5.5, 0.06),
+    ("MatePad Pro", "\u{e70a}", 2, 2.4, 0.08),
+    ("MateBook", "\u{e7f8}", 0, 0.6, 0.13),
 ];
 
 /// Four concentric orbit lanes shown around the hub (radius in card px).
