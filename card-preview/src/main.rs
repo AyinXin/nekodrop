@@ -5,6 +5,7 @@ use gpui::prelude::*;
 use gpui::*;
 use std::cell::Cell;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 const CARD_W: f32 = 382.;
 const CARD_H: f32 = 504.;
@@ -79,40 +80,50 @@ fn glyph(ch: &'static str, size: f32, color: Rgba) -> Div {
         .child(ch)
 }
 
-/// Device buttons drifting inside the orbit: centre x/y (card px) and velocity px/s.
-const DEVICES: [(&str, &str, f32, f32, f32, f32); 4] = [
-    ("Mate 60 Pro", "\u{e8ea}", 101.3, 138.5, 26., 10.),
-    ("iPhone 16 Pro", "\u{e8ea}", 233., 115., -20., 30.),
-    ("MatePad Pro", "\u{e70a}", 110., 241.7, 30., -18.),
-    ("MateBook", "\u{e7f8}", 240., 229., -24., -14.),
+/// One satellite per visible orbit: (name, icon glyph, orbit index, start angle rad, angular speed rad/s).
+const DEVICES: [(&str, &str, usize, f32, f32); 4] = [
+    ("Mate 60 Pro", "\u{e8ea}", 1, 3.6, 0.20),
+    ("iPhone 16 Pro", "\u{e8ea}", 3, -0.9, -0.13),
+    ("MatePad Pro", "\u{e70a}", 2, 2.4, 0.16),
+    ("MateBook", "\u{e7f8}", 0, 0.6, -0.26),
 ];
+
+/// Four concentric orbit lanes shown around the hub (radius in card px).
+const ORBITS: [f32; 4] = [62., 77., 92., 107.];
 
 const HUB_CX: f32 = CARD_W / 2.;
 const HUB_CY: f32 = ORBIT_TOP + ORBIT_H / 2.;
-/// Outer disc wall keeps each 22px-radius button inside the 131px disc.
-const WALL_MAX: f32 = 131. - 22.;
-/// The 32px hub is a solid centre: bounce off it instead of sliding under it.
-const WALL_MIN: f32 = 32. + 22. + 2.;
 
 const MODES: [&str; 3] = ["iPhone", "华为荣耀", "安卓"];
+
+struct Sat {
+    radius: f32,
+    angle: f32,
+    omega: f32,
+}
 
 struct CardPreview {
     auto_accept: bool,
     notify_done: bool,
     mode: usize,
-    nodes: [(f32, f32, f32, f32); 4],
+    sats: [Sat; 4],
+    selected: Option<usize>,
+    last_click: Option<(usize, Instant)>,
+    sending: Option<(usize, Instant)>,
+    sent: Option<(usize, Instant)>,
 }
 
 impl CardPreview {
     fn new(cx: &mut Context<Self>) -> Self {
-        let mut nodes = [(0., 0., 0., 0.); 4];
-        for (slot, (_, _, x, y, vx, vy)) in nodes.iter_mut().zip(DEVICES) {
-            *slot = (x, y, vx, vy);
-        }
+        let sats = DEVICES.map(|(_, _, lane, angle, omega)| Sat {
+            radius: ORBITS[lane],
+            angle,
+            omega,
+        });
         cx.spawn(async move |weak, cx| {
             loop {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_millis(16))
+                    .timer(Duration::from_millis(16))
                     .await;
                 if weak.upgrade().is_none() {
                     break;
@@ -128,55 +139,130 @@ impl CardPreview {
             auto_accept: false,
             notify_done: true,
             mode: 1,
-            nodes,
+            sats,
+            selected: None,
+            last_click: None,
+            sending: None,
+            sent: None,
         }
     }
 
     fn step(&mut self, dt: f32) {
-        for node in &mut self.nodes {
-            let (mut x, mut y, mut vx, mut vy) = *node;
-            x += vx * dt;
-            y += vy * dt;
-            let dx = x - HUB_CX;
-            let dy = y - HUB_CY;
-            let d = (dx * dx + dy * dy).sqrt().max(0.001);
-            if d > WALL_MAX || d < WALL_MIN {
-                let (nx, ny) = (dx / d, dy / d);
-                let limit = if d > WALL_MAX { WALL_MAX } else { WALL_MIN };
-                x = HUB_CX + nx * limit;
-                y = HUB_CY + ny * limit;
-                let vn = vx * nx + vy * ny;
-                if (d > WALL_MAX && vn > 0.) || (d < WALL_MIN && vn < 0.) {
-                    vx -= 2. * vn * nx;
-                    vy -= 2. * vn * ny;
-                }
+        for i in 0..self.sats.len() {
+            if self.selected != Some(i) {
+                self.sats[i].angle += self.sats[i].omega * dt;
             }
-            *node = (x, y, vx, vy);
+        }
+        let now = Instant::now();
+        if let Some((i, t)) = self.sending {
+            if now.duration_since(t) >= Duration::from_millis(1100) {
+                self.sending = None;
+                self.sent = Some((i, now));
+            }
+        }
+        if let Some((_, t)) = self.sent {
+            if now.duration_since(t) >= Duration::from_millis(1800) {
+                self.sent = None;
+                self.last_click = None;
+            }
         }
     }
 
-    fn device(name: &'static str, icon: &'static str, x: f32, y: f32) -> Div {
-        let left = x - 48.;
-        let top = y - 22.;
-        box_at(left, top, 96., 66.)
+    fn click(&mut self, i: usize) {
+        let now = Instant::now();
+        let double = self.selected == Some(i)
+            && self
+                .last_click
+                .is_some_and(|(j, t)| j == i && now.duration_since(t) < Duration::from_millis(450));
+        if double && self.sending.is_none() {
+            self.sending = Some((i, now));
+            self.sent = None;
+            self.last_click = None;
+        } else {
+            self.selected = Some(i);
+            self.last_click = Some((i, now));
+            self.sending = None;
+            self.sent = None;
+        }
+    }
+
+    fn device(
+        &self,
+        i: usize,
+        name: &'static str,
+        icon: &'static str,
+        x: f32,
+        y: f32,
+        selected: bool,
+        sending: bool,
+        sent: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let side = if selected { 54. } else { 44. };
+        let icon_size = if selected { 26. } else { 22. };
+        let mut circle = div()
+            .w(px(side))
+            .h(px(side))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(fade(180., gpui::rgb(0xffffff), gpui::rgb(0xf0f2f5)))
+            .border_1()
+            .border_color(ink(0.65))
+            .shadow(soft_shadow(4., 10., tint(0x1a2842, 0.22)))
+            .child(glyph(icon, icon_size, gpui::rgb(0x4a4f57)));
+        if selected {
+            circle = circle
+                .border_2()
+                .border_color(gpui::rgb(0x3a8bf8))
+                .shadow(vec![
+                    BoxShadow {
+                        inset: false,
+                        color: tint(0x2f74ef, 0.42).into(),
+                        offset: point(px(0.), px(6.)),
+                        blur_radius: px(16.),
+                        spread_radius: px(0.),
+                    },
+                    BoxShadow {
+                        inset: false,
+                        color: tint(0x243858, 0.18).into(),
+                        offset: point(px(0.), px(2.)),
+                        blur_radius: px(4.),
+                        spread_radius: px(0.),
+                    },
+                ]);
+        }
+        let mut node = box_at(x - 55., y - 27., 110., 88.)
             .flex()
             .flex_col()
             .items_center()
             .child(
                 div()
-                    .w(px(44.))
-                    .h(px(44.))
-                    .rounded_full()
+                    .w(px(54.))
+                    .h(px(54.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(fade(180., gpui::rgb(0xffffff), gpui::rgb(0xf0f2f5)))
-                    .border_1()
-                    .border_color(ink(0.65))
-                    .shadow(soft_shadow(4., 10., tint(0x1a2842, 0.22)))
-                    .child(glyph(icon, 22., gpui::rgb(0x4a4f57))),
+                    .child(circle),
             )
-            .child(div().mt(px(5.)).child(text(name, 11., ink(0.95))))
+            .child(div().mt(px(2.)).child(text(name, 11., ink(0.95))));
+        if selected {
+            let hint = if sending {
+                "正在发送…"
+            } else if sent {
+                "已发送 ✓"
+            } else {
+                "双击发送文件"
+            };
+            node = node.child(div().mt(px(1.)).child(text(hint, 9.5, ink(0.86))));
+        }
+        node.id(("card-dev", i)).cursor_pointer().on_click(
+            cx.listener(move |this, _, _, cx| {
+                this.click(i);
+                cx.notify();
+            }),
+        )
     }
 
     fn toggle(
@@ -282,10 +368,23 @@ impl CardPreview {
                     .bg(tint(0xfff0e4, 0.18)),
             );
 
-        // Orbit stage: translucent disc and inner ring.
-        card = card
-            .child(box_at(60., 52., 262., 262.).rounded_full().bg(ink(0.075)).border_1().border_color(ink(0.13)))
-            .child(box_at(93., 85., 196., 196.).rounded_full().bg(ink(0.04)).border_1().border_color(ink(0.075)));
+        // Orbit stage: translucent disc plus the four visible lanes.
+        card = card.child(
+            box_at(60., 52., 262., 262.)
+                .rounded_full()
+                .bg(ink(0.075))
+                .border_1()
+                .border_color(ink(0.13)),
+        );
+        for r in ORBITS {
+            let hot = self.selected.map(|i| self.sats[i].radius) == Some(r);
+            card = card.child(
+                box_at(HUB_CX - r, HUB_CY - r, r * 2., r * 2.)
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if hot { ink(0.30) } else { ink(0.10) }),
+            );
+        }
 
         // Hub: this device. Painted under the satellites so their labels stay
         // legible when a button rests against the hub; radii never overlap.
@@ -303,8 +402,15 @@ impl CardPreview {
         );
 
         for (i, d) in DEVICES.iter().enumerate() {
-            let (x, y, _, _) = self.nodes[i];
-            card = card.child(Self::device(d.0, d.1, x, y));
+            let sat = &self.sats[i];
+            let x = HUB_CX + sat.radius * sat.angle.cos();
+            let y = HUB_CY + sat.radius * sat.angle.sin();
+            let selected = self.selected == Some(i);
+            let sending = self.sending.is_some_and(|(j, _)| j == i);
+            let sent = self.sent.is_some_and(|(j, _)| j == i);
+            card = card.child(self.device(
+                i, d.0, d.1, x, y, selected, sending, sent, cx,
+            ));
         }
 
         // Header row: title and mode pill.
