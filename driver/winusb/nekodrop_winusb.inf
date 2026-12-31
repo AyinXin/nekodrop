@@ -34,6 +34,8 @@ PnpLockdown = 1
 %DeviceDesc8811CU% = WinUSB_Install, USB\VID_0BDA&PID_C811
 ; UGREEN AIC8800DC (2.4 GHz USB Wi-Fi 6): single-function WinUSB takeover.
 %DeviceDescAic8800Dc% = WinUSB_Install, USB\VID_A69C&PID_88DE
+; RTL8812CU is likewise a single-function Wi-Fi device (Jaguar3 rtl8822c).
+%DeviceDesc8812CU% = WinUSB_Install, USB\VID_0BDA&PID_C812
 
 [WinUSB_Install.NT]
 Include = winusb.inf
@@ -61,3 +63,4 @@ DeviceDesc8821CU = "Realtek RTL8821CU Wi-Fi user-space radio (nekodrop WinUSB, M
 DeviceDesc8851BU = "Realtek RTL8851BU Wi-Fi user-space radio (nekodrop WinUSB, MI_02, experimental)"
 DeviceDesc8811CU = "Realtek RTL8811CU Wi-Fi user-space radio (nekodrop WinUSB)"
 DeviceDescAic8800Dc = "UGREEN AIC8800DC Wi-Fi user-space radio (nekodrop WinUSB, experimental)"
+DeviceDesc8812CU = "Realtek RTL8812CU Wi-Fi user-space radio (nekodrop WinUSB)"

@@ -42,6 +42,9 @@ public enum ChipKind
     Rtl8851Usb,
     /// <summary>AICSemi / UGREEN AIC8800DC (USB, A69C:88DE, 2.4 GHz): nekodrop-radio-aic.exe over WinUSB.</summary>
     Aic8800Dc,
+    /// <summary>Realtek RTL8812CU (USB, 0BDA:C812, Jaguar3 rtl8822c, 2T2R): the devourer Jaguar3
+    /// path over WinUSB, nekodrop-radio-rtl.exe --usb vid:pid. Monitor and inject only.</summary>
+    Rtl8812Usb,
     /// <summary>Realtek RTL8922AE: nekodrop-radio-rtw89.exe (rtw89radio/). Monitor and inject only.</summary>
     Rtw89,
     /// <summary>MediaTek MT7902: nekodrop-radio-mt.exe (mtradio/, from Linux mt76), 5 GHz host station.</summary>
@@ -199,7 +202,8 @@ public static class RadioBackends
     public static RadioVendor VendorOf(ChipKind chip) => chip switch
     {
         ChipKind.Iwx or ChipKind.Iwm => RadioVendor.Intel,
-        ChipKind.Rtl8852 or ChipKind.Rtl8821 or ChipKind.Rtl8852Usb or ChipKind.Rtl8821Usb or ChipKind.Rtl8851Usb or ChipKind.Rtw89 => RadioVendor.Realtek,
+        ChipKind.Rtl8852 or ChipKind.Rtl8821 or ChipKind.Rtl8852Usb or ChipKind.Rtl8821Usb or ChipKind.Rtl8851Usb or ChipKind.Rtl8812Usb
+        or ChipKind.Rtw89 => RadioVendor.Realtek,
         ChipKind.Mt7902 or ChipKind.Mt7925 or ChipKind.Mt792x or ChipKind.Mt7927 => RadioVendor.MediaTek,
         ChipKind.QcaWcn7850 => RadioVendor.Qualcomm,
         ChipKind.Aic8800Dc => RadioVendor.Aic,

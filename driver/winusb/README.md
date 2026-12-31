@@ -10,6 +10,7 @@ generic USB ID only:
 | Realtek RTL8821CU (Jaguar2 C8821C, composite device) | `0BDA:C820` | `USB\VID_0BDA&PID_C820&MI_02` |
 | Realtek RTL8851BU (experimental AX combo) | `0BDA:B851` | `USB\VID_0BDA&PID_B851&MI_02` |
 | UGREEN AIC8800DC (experimental 2.4 GHz) | `A69C:88DE` | `USB\VID_A69C&PID_88DE` |
+| Realtek RTL8812CU (Jaguar3 rtl8822c, single-function Wi-Fi) | `0BDA:C812` | `USB\VID_0BDA&PID_C812` |
 
 The package ships no binary of its own. The INF pulls the function driver,
 its service and its copy files from the inbox `winusb.inf` through

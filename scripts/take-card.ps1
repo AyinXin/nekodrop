@@ -19,7 +19,7 @@ $usbHw = Get-WinUsbCardHardwareId
 # mode (no vendor driver to switch it); eject the CD back to the Wi-Fi function.
 if (-not $usbHw -and (Switch-RealtekCdMode)) { $usbHw = Get-WinUsbCardHardwareId }
 if ($usbHw) { $takes += @{ Settings = $WinUsbSettings; HardwareId = $usbHw; Show = 'Show-WinUsbCardDriver' } }
-if (-not $takes.Count) { throw 'No supported Wi-Fi card found (Intel PCIe, Realtek RTL8821CE PCIe, or a supported Realtek USB adapter: TP-Link RTL8832CU, Realtek RTL8821CU).' }
+if (-not $takes.Count) { throw 'No supported Wi-Fi card found (Intel PCIe, Realtek RTL8821CE PCIe, or a supported Realtek USB adapter: TP-Link RTL8832CU / RTL8821CU / RTL8811CU / RTL8812CU, Realtek RTL8821CU).' }
 if (-not (Test-OtherNetwork) -and -not $Force) {
   throw ('No other network connection is up. Taking the card turns Wi-Fi off; ' +
          'plug in a cable or USB tethering first, or pass -Force.')

@@ -55,7 +55,7 @@ pub const fn vendor_of(chip: ChipKind) -> Option<RadioVendor> {
     match chip {
         ChipKind::Iwx | ChipKind::Iwm => Some(RadioVendor::Intel),
         ChipKind::Rtl8852 | ChipKind::Rtl8821 | ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb
-        | ChipKind::Rtl8851Usb | ChipKind::Rtw89 => {
+        | ChipKind::Rtl8851Usb | ChipKind::Rtl8812Usb | ChipKind::Rtw89 => {
             Some(RadioVendor::Realtek)
         }
         ChipKind::Mt7902 | ChipKind::Mt7925 | ChipKind::Mt792x | ChipKind::Mt7927 => {
@@ -336,6 +336,12 @@ pub fn chip_traits(chip: ChipKind) -> ChipTraits {
             disable_awdl_black_hole_rotation: true,
             ..Default::default()
         },
+        // RTL8812CU (Jaguar3 rtl8822c): 2T2R, so not single_stream; the same radio
+        // daemon exits when the pipe closes.
+        ChipKind::Rtl8812Usb => ChipTraits {
+            stop: RadioStop::ExitsOnPipeClose,
+            ..Default::default()
+        },
         ChipKind::Rtw89 => ChipTraits {
             stop: RadioStop::QuitCheckExit,
             ..Default::default()
@@ -393,7 +399,7 @@ pub const fn chip_exe_name(chip: ChipKind) -> &'static str {
         ChipKind::Iwx => "nekodrop-radio.exe",
         ChipKind::Iwm => "nekodrop-radio-iwm.exe",
         ChipKind::Rtl8852 | ChipKind::Rtl8821 | ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb
-        | ChipKind::Rtl8851Usb => {
+        | ChipKind::Rtl8851Usb | ChipKind::Rtl8812Usb => {
             "nekodrop-radio-rtl.exe"
         }
         ChipKind::Rtw89 => "nekodrop-radio-rtw89.exe",
@@ -526,6 +532,8 @@ pub fn supported_options(profile: &AdapterProfile) -> RadioOptions {
             RadioOptions::HIGH_THROUGHPUT
         }
         ChipKind::Rtl8821 | ChipKind::Iwm | ChipKind::Aic8800Dc => RadioOptions::NONE,
+        // RTL8812CU: no measured throughput config yet; revisit at the throughput stage.
+        ChipKind::Rtl8812Usb => RadioOptions::NONE,
         ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb => RadioOptions::HIGH_THROUGHPUT,
         // WCN7850 runs 2SS VHT80 A-MPDU natively without AWDL HE80 (-H).
         ChipKind::QcaWcn7850 => RadioOptions::NONE,
@@ -564,7 +572,9 @@ fn adapt_start(start: &RadioStart) -> RadioStart {
         }
         // RTL8821CU/RTL8821CE (Jaguar2 C8821C, 1T1R): 40 MHz on 5 GHz (HT MCS7/40,
         // measured about twice the 20 MHz rate on USB); 2.4 GHz stays 20 MHz.
-        ChipKind::Rtl8821Usb | ChipKind::Rtl8821 => {
+        // RTL8812CU (Jaguar3 rtl8822c): starts at the same conservative 40 MHz until
+        // its own throughput is measured.
+        ChipKind::Rtl8821Usb | ChipKind::Rtl8821 | ChipKind::Rtl8812Usb => {
             s.width = if s.channel > 14 { 40 } else { 20 };
         }
         _ => {}
@@ -578,7 +588,7 @@ pub fn channel_widths(profile: &AdapterProfile, narrow_sof: bool) -> &'static [i
     match profile.chip {
         ChipKind::Aic8800Dc | ChipKind::Plugin => &[],
         ChipKind::Iwx if narrow_sof && is_ax201_sof_hr(profile) => &[],
-        ChipKind::Rtl8821 | ChipKind::Rtl8821Usb => &[20, 40],
+        ChipKind::Rtl8821 | ChipKind::Rtl8821Usb | ChipKind::Rtl8812Usb => &[20, 40],
         ChipKind::Rtl8851Usb => &[20, 40, 80],
         ChipKind::QcaWcn7850 => &[20, 80],
         ChipKind::Iwx | ChipKind::Iwm | ChipKind::Mt7902 | ChipKind::Mt792x | ChipKind::Mt7925
@@ -703,7 +713,8 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                 args.push(inst.to_string());
             }
         }
-        ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb => {
+        ChipKind::Rtl8852Usb | ChipKind::Rtl8821Usb | ChipKind::Rtl8851Usb
+        | ChipKind::Rtl8812Usb => {
             args.push("--usb".to_string());
             args.push(
                 format!("{}:{}", adapted.profile.vendor_id, adapted.profile.device_id)
@@ -729,6 +740,12 @@ pub fn build_radio_launch_with_width(start: &RadioStart, width: i32) -> RadioLau
                     }
                     .to_string(),
                 );
+            }
+            // The same USB rate-naming convention applies to the RTL8812CU: a 40 MHz
+            // start names HT MCS7/40. No --retries override until measured on this chip.
+            if chip == ChipKind::Rtl8812Usb && adapted.channel > 14 && adapted.width == 40 {
+                args.push("--data-rate".to_string());
+                args.push("MCS7/40".to_string());
             }
         }
         ChipKind::Rtw89 => {
@@ -931,10 +948,18 @@ mod tests {
                 },
             ),
             (
+            (
                 ChipKind::Aic8800Dc,
                 ChipTraits {
                     stop: RadioStop::ExitsOnPipeClose,
                     single_stream: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                ChipKind::Rtl8812Usb,
+                ChipTraits {
+                    stop: RadioStop::ExitsOnPipeClose,
                     ..Default::default()
                 },
             ),
@@ -1618,6 +1643,20 @@ mod tests {
                 "--data-rate",
                 "MCS7/40",
             ],
+        );
+        // RTL8812CU: same USB rate-naming convention, conservative 40 MHz on 5 GHz,
+        // default retries (no measured justification for 62 yet).
+        let rtl8812 = match_active(r"USB\VID_0BDA&PID_C812\123456").unwrap();
+        assert_eq!(supported_options(&rtl8812), RadioOptions::NONE);
+        assert_launch(
+            &plan(rtl8812.clone(), 6, "", None, false, false, false, false, false, false),
+            "nekodrop-radio-rtl.exe",
+            &["6", "--width", "20", "--usb", "0bda:c812"],
+        );
+        assert_launch(
+            &plan(rtl8812, 149, "", None, false, false, false, false, false, false),
+            "nekodrop-radio-rtl.exe",
+            &["149", "--width", "40", "--usb", "0bda:c812", "--data-rate", "MCS7/40"],
         );
         // Experimental high-throughput on RTL8821CU: 40 MHz 1SS VHT MCS9 on 5 GHz;
         // 2.4 GHz stays 20 MHz and 5 GHz keeps its 40 MHz receive/fallback width.

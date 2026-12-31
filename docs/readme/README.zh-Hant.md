@@ -191,6 +191,7 @@
 | **Realtek** | `devourer` | RTL8851BU · USB<br><sub>0BDA:B851 · MI_02</sub> | 按需 · USB | <img src="../badges/tier-gold.png" alt="Gold" height="24"><br><sub>[#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779)</sub> |
 | **Realtek** | `devourer` | RTL8811CU · USB<br><sub>0BDA:C811</sub> | 按需 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#614](https://github.com/zheznanohana/nekodrop/issues/614)</sub> |
 | **UGREEN** | `aicradio` | AIC8800DC · USB<br><sub>A69C:88DE</sub> | 按需 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
+| **Realtek** | `devourer` | RTL8812CU · USB<br><sub>0BDA:C812</sub> | 按需 · USB | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"> |
 | **Intel** | `iwmradio` | AC 9560 · Jefferson Peak<br><sub>8086:A370</sub> | 同時 / 按需 🧪 | <img src="../badges/tier-platinum.png" alt="Platinum" height="24"><br><sub>[#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815)</sub> |
 | **Intel** | `iwmradio` | AC 9260 · Thunder Peak<br><sub>8086:2526</sub> | 按需 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>[#777](https://github.com/zheznanohana/nekodrop/issues/777)</sub> |
 | **Intel** | `iwmradio` | AC 8265 · 8000 family<br><sub>8086:24FD</sub> | 按需 🧪 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>實驗性：尚未在實體 8265 上驗證啟動、雙向傳輸或還卡。</sub> |
@@ -198,7 +199,7 @@
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · 80001EAC</sub> | 按需 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#743](https://github.com/zheznanohana/nekodrop/issues/743)</sub> |
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · E0E617AA</sub> | 按需 | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
 
-**[網卡等級與實測依據 ↗](https://nekodrop.studiozhe.com/cards/?lang=zh-Hant)** · 已支援 / 適配中 / 暫不支援 · 2026-12-26
+**[網卡等級與實測依據 ↗](https://nekodrop.studiozhe.com/cards/?lang=zh-Hant)** · 已支援 / 適配中 / 暫不支援 · 2026-12-28
 <!-- cards:end -->
 
 > **晉級與降級**：任一型號在提交對應標準的實機診斷報告與測速紀錄後即可晉級（Bronze → Silver → Gold → Platinum → Diamond）；若出現嚴重退化且長期無人維護，將降回對應等級。

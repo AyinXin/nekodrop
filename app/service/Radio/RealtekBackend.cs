@@ -12,7 +12,7 @@ public sealed class RealtekBackend : IVendorBackend
     public string VendorId => "10EC";
     /// <summary>TP-Link sells the RTL8832CU (C8852C die) under its own USB VID.</summary>
     public IReadOnlyList<string> UsbVendorIds { get; } = ["2357", "0BDA", "0DB0"];
-    public IReadOnlyList<IChipModule> Chips { get; } = [new Rtl8852Chip(), new Rtl8821Chip(), new Rtl8852UsbChip(), new Rtl8821UsbChip(), new Rtl8851UsbChip(), new Rtw89Chip()];
+    public IReadOnlyList<IChipModule> Chips { get; } = [new Rtl8852Chip(), new Rtl8821Chip(), new Rtl8852UsbChip(), new Rtl8821UsbChip(), new Rtl8851UsbChip(), new Rtl8812UsbChip(), new Rtw89Chip()];
 
     public IReadOnlyList<string> BuildArgs(IChipModule chip, RadioStart s)
     {
@@ -99,6 +99,27 @@ public sealed class Rtl8851UsbChip : IChipModule
     public RadioOptions Supported(AdapterProfile profile) => RadioOptions.HighThroughput;
     public IEnumerable<string> ChipArgs(RadioStart s) =>
         ["--usb", $"{s.Profile.VendorId}:{s.Profile.DeviceId}".ToLowerInvariant(), "--retries", "62"];
+}
+
+/// <summary>RTL8812CU (USB, 0BDA:C812, Jaguar3 rtl8822c): the same devourer radio over WinUSB,
+/// 2T2R. 5 GHz starts at the conservative 40 MHz (HT MCS7/40) until its own throughput is
+/// measured; 2.4 GHz stays 20 MHz with the radio default MCS7/20. No --retries override
+/// and no high-throughput rate yet.</summary>
+public sealed class Rtl8812UsbChip : IChipModule
+{
+    public ChipKind Kind => ChipKind.Rtl8812Usb;
+    public RadioVendor Vendor => RadioVendor.Realtek;
+    public string ExeName => "nekodrop-radio-rtl.exe";
+    public ChipTraits Traits { get; } = new() { Stop = RadioStop.ExitsOnPipeClose };
+    public RadioOptions Supported(AdapterProfile profile) => RadioOptions.None;
+    public RadioStart Adapt(RadioStart s) => s with { Width = s.Channel > 14 ? 40 : 20 };
+    public IEnumerable<string> ChipArgs(RadioStart s)
+    {
+        var args = new List<string> { "--usb", $"{s.Profile.VendorId}:{s.Profile.DeviceId}".ToLowerInvariant() };
+        if (s.Channel > 14 && s.Width == 40)
+            args.AddRange(["--data-rate", "MCS7/40"]);
+        return args;
+    }
 }
 
 /// <summary>RTL8922AE (rtw89radio/): takes --country when known.</summary>

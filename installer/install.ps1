@@ -144,6 +144,7 @@ $WifiChips = @{
   '0BDA:C820' = @('supported-rtl-usb', 'Realtek RTL8821CU (USB, experimental)')
   # Realtek RTL8811CU (USB 0BDA:C811, single Wi-Fi interface, the same Jaguar2 C8821C).
   '0BDA:C811' = @('supported-rtl-usb', 'Realtek RTL8811CU (USB, experimental)')
+  '0BDA:C812' = @('supported-rtl-usb', 'Realtek RTL8812CU (USB, experimental)')
   # Realtek RTL8851BU (USB 0BDA:B851, MI_02 WLAN, native AX 1SS Kestrel path).
   '0BDA:B851' = @('supported-rtl-usb', 'Realtek RTL8851BU (USB, experimental)')
   # UGREEN AIC8800DC (USB A69C:88DE, 2.4 GHz ch 6 WinUSB backend).
@@ -255,7 +256,7 @@ function Test-KnownWifiId([string]$InstanceId) {
 # The supported-card check: exact Intel, Realtek, MediaTek and TP-Link USB IDs,
 # with a 4-hex boundary so a 5-digit device ID (e.g. DEV_43F01, DEV_C8520 or
 # PID_01500) can never match.
-$SupportedCardPattern = '^(?:PCI\\(?:VEN_8086&DEV_(' + ($SupportedIntelIds -join '|') + ')|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_8086&DEV_24FD|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC|E0E617AA))|USB\\(?:VID_0DB0&PID_991D|VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_B851|VID_A69C&PID_88DE))(?=&|\\|$)'
+$SupportedCardPattern = '^(?:PCI\\(?:VEN_8086&DEV_(' + ($SupportedIntelIds -join '|') + ')|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_8086&DEV_24FD|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC|E0E617AA))|USB\\(?:VID_0DB0&PID_991D|VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812|VID_0BDA&PID_B851|VID_A69C&PID_88DE))(?=&|\\|$)'
 # 8086:7740 is the Arrow Lake CNVi slot. Which radio module sits on it (AX203
 # HR, AX211 GF, BE201/BE211 Wi-Fi 7) the radio only reads at bring-up, so the
 # card failed there with "unsupported card: Bz with RF type ..." (#30). Intel's
@@ -1125,7 +1126,7 @@ if ($SelfTest) {
   function Ascii([string]$s) { return ("$s" -cmatch '^[\x09\x0A\x0D\x20-\x7E]*$') }
 
   # Exact supported IDs with a 4-hex boundary.
-  if ($SupportedCardPattern -ne '^(?:PCI\\(?:VEN_8086&DEV_(43F0|A0F0|02F0|06F0|34F0|3DF0|4DF0|2723|2725|7A70|7AF0|51F0|51F1|54F0|7F70|7740|A840|7E40|E440)|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_8086&DEV_24FD|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC|E0E617AA))|USB\\(?:VID_0DB0&PID_991D|VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_B851|VID_A69C&PID_88DE))(?=&|\\|$)') {
+  if ($SupportedCardPattern -ne '^(?:PCI\\(?:VEN_8086&DEV_(43F0|A0F0|02F0|06F0|34F0|3DF0|4DF0|2723|2725|7A70|7AF0|51F0|51F1|54F0|7F70|7740|A840|7E40|E440)|VEN_8086&DEV_272B|VEN_8086&DEV_A370|VEN_8086&DEV_2526|VEN_8086&DEV_24FD|VEN_10EC&DEV_(C852|C822|C821|B852|B85B|8922|892B)|VEN_14C3&DEV_(7902|7920|7961|0608|7922|0616|7925|0717|7927|6639|0738)|VEN_0B48&DEV_7922|VEN_17CB&DEV_1107&SUBSYS_(?:E0F7105B|80001EAC|E0E617AA))|USB\\(?:VID_0DB0&PID_991D|VID_2357&PID_0150|VID_0BDA&PID_C820|VID_0BDA&PID_C811|VID_0BDA&PID_C812|VID_0BDA&PID_B851|VID_A69C&PID_88DE))(?=&|\\|$)') {
     $fail += "supported-card pattern changed: $SupportedCardPattern"
   }
   foreach ($mtkDev in '7902', '7920', '7961', '0608', '7922', '0616') {
@@ -1242,6 +1243,15 @@ if ($SelfTest) {
     if ((Classify-WifiCard $noAic).Kind -eq 'supported-aic-usb') { $fail += "$noAic classified as AIC8800DC" }
   }
   if (-not (Test-KnownWifiId 'USB\VID_A69C&PID_88DE')) { $fail += 'A69C:88DE not found as Wi-Fi by its ID' }
+  # RTL8812CU (0BDA:C812): same 4-hex boundary and classification as the other RTL USB cards.
+  if ((Classify-WifiCard 'USB\VID_0BDA&PID_C8120\1').Kind -eq 'supported-rtl-usb') { $fail += '5-digit PID C8120 matched as RTL8812CU' }
+  if (-not (Test-KnownWifiId 'USB\VID_0BDA&PID_C812')) { $fail += '0BDA:C812 not found as Wi-Fi by its ID' }
+  # The Realtek RTL8812CU (0BDA:C812): Jaguar3 rtl8822c, a single-function USB device.
+  foreach ($ok8812 in 'USB\VID_0BDA&PID_C812\123456', 'USB\VID_0BDA&PID_C812', 'usb\vid_0bda&pid_c812&rev_0200') {
+    if ($ok8812 -notmatch $SupportedCardPattern) { $fail += ($ok8812 + ' not accepted') }
+    $rc8812 = Classify-WifiCard $ok8812
+    if ($rc8812.Kind -ne 'supported-rtl-usb' -or $rc8812.Chip -ne 'Realtek RTL8812CU (USB, experimental)') { $fail += ($ok8812 + ' classified as ' + $rc8812.Kind + ' / ' + $rc8812.Chip) }
+  }
   foreach ($no in 'PCI\VEN_8086&DEV_43F01&SUBSYS_00748086', 'PCI\VEN_8086&DEV_272B1&SUBSYS_00F48086', 'PCI\VEN_10EC&DEV_C8520&SUBSYS_C85210EC', 'PCI\VEN_10EC&DEV_B8520&SUBSYS_B85217AA', 'PCI\VEN_10EC&DEV_89220&SUBSYS_892210EC', 'PCI\VEN_10EC&DEV_8852&SUBSYS_885217AA', 'PCI\VEN_10EC&DEV_8168&SUBSYS_86771043', 'PCI\VEN_8086&DEV_15F3&SUBSYS_00008086') {
     if ($no -match $SupportedCardPattern) { $fail += "$no accepted as supported" }
   }
@@ -2142,7 +2152,7 @@ $winusbInf = Join-Path $driver 'nekodrop_winusb.inf'
 $hasWinusb = Test-Path -LiteralPath $winusbInf
 # A PC whose only supported card is the USB adapter cannot run without it.
 if (-not $hasWinusb) {
-  $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:0DB0&PID_991D|2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_B851|A69C&PID_88DE)(?=&|\\|$)' }).Count
+  $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:0DB0&PID_991D|2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812|0BDA&PID_B851|A69C&PID_88DE)(?=&|\\|$)' }).Count
   $pciPresent = [bool]@($pnpAll | Where-Object { (Test-SupportedWifiCard $_) -and "$($_.InstanceId)" -match '^PCI\\' }).Count
   if ($usbPresent -and -not $pciPresent) {
     throw 'The selected USB Wi-Fi adapter needs the WinUSB driver package (driver\nekodrop_winusb.inf), which this installer does not carry. Rebuild the installer with scripts\build-installer.ps1.'
@@ -2261,7 +2271,7 @@ Step 'add the driver packages to the store (binds nothing)' {
   # USB card is taken (Card.Bind forces the signed INF), so skipping it here loses
   # nothing.
   if ($hasWinusb) {
-    $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:0DB0&PID_991D|2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_B851|A69C&PID_88DE)(?=&|\\|$)' }).Count
+    $usbPresent = [bool]@($pnpAll | Where-Object { "$($_.InstanceId)" -match '^USB\\VID_(?:0DB0&PID_991D|2357&PID_0150|0BDA&PID_C820|0BDA&PID_C811|0BDA&PID_C812|0BDA&PID_B851|A69C&PID_88DE)(?=&|\\|$)' }).Count
     if ($usbPresent) {
       & $pnputil /add-driver $winusbInf | Out-Null
       if ($LASTEXITCODE -ne 0) { throw "pnputil could not add the WinUSB driver ($LASTEXITCODE)" }

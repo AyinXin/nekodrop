@@ -140,6 +140,9 @@ public static class CardCatalog
      * 1T1R, no HE80; WinUSB maps no register BAR. */
     static readonly AdapterCapabilities Rtl8821UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
     static readonly AdapterCapabilities Rtl8851UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
+    /* RTL8812CU (USB, Jaguar3 rtl8822c): the same devourer radio over WinUSB, monitor/inject
+    * only, 2T2R, no measured throughput config yet; WinUSB maps no register BAR. */
+    static readonly AdapterCapabilities Rtl8812UsbCaps = new(false, false, false, 0, SupportsHotMacRotation: false);
     static readonly string[] MediaTekProviders = ["MediaTek"];
     // 5 GHz stations only. Other MT7921 revisions and the RZ608 stay on demand (#72).
     const string Mt7921ConcurrentId = @"PCI\VEN_14C3&DEV_7961&SUBSYS_46801A3B&REV_00";
@@ -279,6 +282,11 @@ public static class CardCatalog
         // Realtek RTL8811CU (USB 0BDA:C811, single Wi-Fi interface): same Jaguar2 C8821C as the RTL8821CU above,
         // WinUSB, on-demand only, 40 MHz on 5 GHz (HT MCS7/40) / 20 MHz on 2.4 GHz, no register BAR.
         new AdapterProfile("0BDA", "C811", "Realtek", "RTL8811CU (USB, experimental)", ChipKind.Rtl8821Usb, Rtl8821UsbCaps,
+            UsbProxyInf, UsbProxyService, ProxyProvider, ["Realtek"], Active: true) { Bus = UsbBus },
+        // Realtek RTL8812CU (USB 0BDA:C812, single Wi-Fi interface): Jaguar3 rtl8822c, 2T2R 11ac, on the
+        // same devourer radio over WinUSB (nekodrop-radio-rtl.exe --usb 0bda:c812). On demand only,
+        // conservative 40 MHz HT MCS7/40 on 5 GHz (20 MHz on 2.4 GHz), no register BAR; experimental.
+        new AdapterProfile("0BDA", "C812", "Realtek", "RTL8812CU (USB, experimental)", ChipKind.Rtl8812Usb, Rtl8812UsbCaps,
             UsbProxyInf, UsbProxyService, ProxyProvider, ["Realtek"], Active: true) { Bus = UsbBus },
         // Realtek RTL8851BU: native AX 1SS 8851B BB/RF over the Kestrel USB radio;
         // WLAN MI_02 only, MI_00 Bluetooth stays with Windows, on demand.
@@ -531,6 +539,8 @@ public static class CardCatalog
             { Bus = UsbBus, VendorName = "Realtek" },
         new("aic8800dc", "UGREEN AIC8800DC (USB, experimental)", "A69C", ChipKind.Aic8800Dc, RtlUsbCaps, ["AIC", "UGREEN"])
             { Bus = UsbBus, VendorName = "UGREEN" },
+        new("rtl8812cu", "Realtek RTL8812CU (USB, experimental)", "0BDA", ChipKind.Rtl8812Usb, Rtl8812UsbCaps, ["Realtek"])
+            { Bus = UsbBus, VendorName = "Realtek" },
     ];
 
     /// <summary>
@@ -602,6 +612,7 @@ public static class CardCatalog
             (ChipKind.Rtl8821Usb, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
             (ChipKind.Rtl8851Usb, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
             (ChipKind.Aic8800Dc, new() { Stop = RadioStop.ExitsOnPipeClose, SingleStream = true }),
+            (ChipKind.Rtl8812Usb, new() { Stop = RadioStop.ExitsOnPipeClose }),
             (ChipKind.Rtw89, new() { Stop = RadioStop.QuitCheckExit }),
             (ChipKind.Mt7902, new() { Stop = RadioStop.Quit, SlowScan = true, SingleStream = true }),
             (ChipKind.Mt7925, new() { Stop = RadioStop.Quit, SlowScan = true, PanelHints = true, RestoreDriverOnFailedStart = true, PassiveChannelFallback = false,
@@ -622,8 +633,8 @@ public static class CardCatalog
               "chip start channels");
 
         // Match the Rust catalog self-test. PCI has 22 Intel, 7 Realtek,
-        // 12 MediaTek and 1 Qualcomm profile. USB has 6 profiles.
-        const int expectedActive = 48;
+        // 12 MediaTek and 1 Qualcomm profile. USB has 7 profiles (including RTL8812CU).
+        const int expectedActive = 49;
         Check(ActiveProfiles.Count == expectedActive, $"{ActiveProfiles.Count} active profiles, expected {expectedActive}");
         Check(AllProfiles.Count == ActiveProfiles.Count, $"{AllProfiles.Count} total profiles, expected {ActiveProfiles.Count}");
 
@@ -1144,6 +1155,23 @@ public static class CardCatalog
               ManualProfile(@"USB\VID_A69C&PID_88DE", "aic8800dc") is { Chip: ChipKind.Aic8800Dc } &&
               ManualProfile(@"USB\VID_A69C&PID_8D81", "aic8800dc") is null,
               "AIC8800DC narrow match and manual model");
+
+        // Realtek RTL8812CU (USB 0BDA:C812, single-function Wi-Fi): Jaguar3 rtl8822c on
+        // the same devourer radio over WinUSB, on demand only, conservative 40 MHz on 5 GHz.
+        var rtl8812 = MatchActive(@"USB\VID_0BDA&PID_C812\123456");
+        Check(rtl8812 is { Bus: UsbBus, Chip: ChipKind.Rtl8812Usb, DeviceId: "C812" }, "0BDA:C812 is not active");
+        Check(MatchActive(@"USB\VID_0BDA&PID_C8120\1") is null, "5-digit PID C8120 matched as RTL8812CU");
+        Check(ManualProfile(@"USB\VID_0BDA&PID_C812", "rtl8812cu") is { Chip: ChipKind.Rtl8812Usb, Capabilities: var m8812Caps } &&
+              m8812Caps.MinBarBytes == 0, "manual rtl8812cu profile");
+        Check(SupportedOptions(rtl8812!) == RadioOptions.None, "0BDA:C812 supported options");
+        Check(SameLaunch(BuildRadioLaunch(rtl8812!, 6, "", null, false, false),
+                         "nekodrop-radio-rtl.exe", "6", "--width", "20", "--usb", "0bda:c812"),
+              "RTL8812CU ch 6 launch args");
+        Check(SameLaunch(BuildRadioLaunch(rtl8812!, 149, "", null, false, false),
+                         "nekodrop-radio-rtl.exe", "149", "--width", "40", "--usb", "0bda:c812",
+                         "--data-rate", "MCS7/40"),
+              "RTL8812CU ch 149 launch args");
+        Check(ManualProfile(@"PCI\VEN_0BDA&DEV_C812", "rtl8812cu") is null, "a PCI ID accepted for the rtl8812cu USB model");
 
         // Built-in MediaTek MT7902: active, Mt76 backend, Concurrent kept; the station
         // config and the country go to the radio, no Intel option does.

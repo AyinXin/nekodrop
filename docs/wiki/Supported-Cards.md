@@ -18,7 +18,7 @@ nekodrop 不是普通的 App，它要直接驱动网卡芯片，所以**只有�
 - **按需**：平时 Windows 照常上网，只在收发 AirDrop 时临时借用网卡，借用期间会断网。
 
 <!-- cards:begin -->
-[网卡等级与实测依据](https://nekodrop.studiozhe.com/cards/?lang=zh-CN) · 2026-12-26 · [Race](https://nekodrop.studiozhe.com/race/)
+[网卡等级与实测依据](https://nekodrop.studiozhe.com/cards/?lang=zh-CN) · 2026-12-28 · [Race](https://nekodrop.studiozhe.com/race/)
 
 已适配指主线内置。钻石：并发稳定且双向实测均达 20 MB/s；铂金：稳定并发和归还；黄金：稳定按需和归还；白银：已跑通双向但样本或能力有限；青铜：已内置待双向验证。适配中不代表当前版本可用。
 
@@ -60,6 +60,7 @@ TX / RX：竞速榜同时模式 AirDrop 累计均速各方向最高值，非峰�
 | Realtek RTL8851BU · USB | 0BDA:B851 · MI_02 | 按需 · USB | Gold | 仅按需。双向 1 GB AirDrop 实测（PC→iPhone 4.6 MiB/s，iPhone→PC 7.5 MiB/s），内置蓝牙照常可用；2026-12-27 在 v3.7.2 正式版上 3 次空闲归还均自动连回原来的 Wi-Fi（16.2–22.2s），未连 Wi‑Fi 时不自动重连为设计。参数调优已无可测收益；旧记的约 5 分钟等待来自测试在 handback 窗口内调 netsh，service 约 2s 完成，测试已修且不影响正常使用。详见 RTL8851BU.md。 [#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779) |
 | Realtek RTL8811CU · USB | 0BDA:C811 | 按需 · USB | Silver | 单 Wi-Fi 接口，已有照片双向实测；大文件待测。 [#614](https://github.com/zheznanohana/nekodrop/issues/614) |
 | UGREEN AIC8800DC · USB | A69C:88DE | 按需 · USB | Silver | 实验性（Stage 3），仅 2.4 GHz 信道 6 / 20 MHz 单流；单机实测 iPhone 双向 AirDrop（约 0.1–0.2 MB/s）与自动归还 aicusbwifi。大文件调优与休眠恢复待测。  |
+| Realtek RTL8812CU · USB | 0BDA:C812 | 按需 · USB | Bronze | Jaguar3 rtl8822c，单 Wi-Fi 接口；已内置。Linux 用户态 doctor 已通（MCU ready，RX 8 秒 196 帧 97.5% 良品；切信道 0.5–2.5ms）；Windows daemon bring-up 已通（WinUSB 接管，ready on channel 149，3.4s 初始化，IQK 全过），待双向传输实测。  |
 | Intel AC 9560 · Jefferson Peak | 8086:A370 | 同时 / 按需 🧪 | Platinum | 仅 A370。v3.7.3 在路由器 149 信道并发模式下，同一 1.28 GB 文件双向实测通过（iPad→PC 34.8 MiB/s，PC→iPad 21.8 MiB/s），期间 Wi‑Fi 保持连接（ping 12–13 ms）；切回 Windows 后约 21 秒恢复 Wi‑Fi 并联网（按需模式空闲 90 秒交还约 15 秒重连）。v3.8.1 预览版新增跨信道并发，实测路由器 40、AirDrop 44，628 MB 文件双向传输通过。 [#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815) |
 | Intel AC 9260 · Thunder Peak | 8086:2526 | 按需 | Bronze | 实验性按需，与 9560（A370）共用后端，使用官方 9260 固件。 [#777](https://github.com/zheznanohana/nekodrop/issues/777) |
 | Intel AC 8265 · 8000 family | 8086:24FD | 按需 🧪 | Bronze | 已接入 8000 系列 API 36 后端和固件；尚未在 8265 实机验证启动、双向传输或还卡。  |

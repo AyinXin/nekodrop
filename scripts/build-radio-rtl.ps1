@@ -86,6 +86,11 @@ if ($LASTEXITCODE -ne 0) { throw 'RTL8851BU TX scheduler patch failed' }
 & python -I "$PSScriptRoot\patch-radio-8851bu-runtime.py" $winawdl
 if ($LASTEXITCODE -ne 0) { throw 'RTL8851BU runtime patch failed' }
 
+# RTL8812CU (0BDA:C812): Jaguar3 rtl8822c over USB, dispatched by the same
+# SYS_CFG2 chip-id path. Runs after the 8821CU patches it widens.
+& python -I "$PSScriptRoot\patch-radio-8812cu.py" $winawdl
+if ($LASTEXITCODE -ne 0) { throw 'RTL8851BU runtime patch failed' }
+
 $vcpkgCandidates = New-Object System.Collections.Generic.List[string]
 foreach ($c in $env:VCPKG_ROOT, $env:VCPKG_INSTALLATION_ROOT, 'C:\vcpkg') {
   if ($c) { $vcpkgCandidates.Add($c) }

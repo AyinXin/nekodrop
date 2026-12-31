@@ -207,6 +207,10 @@
       "backend": "devourer",
       "family": "Realtek RTL8811CU (USB, experimental)"
     },
+    "USB:0BDA:C812": {
+      "backend": "devourer",
+      "family": "Realtek RTL8812CU (USB, experimental)"
+    },
     "USB:0BDA:C820": {
       "backend": "devourer",
       "family": "Realtek RTL8821CU (USB, experimental)",

@@ -188,6 +188,7 @@ Utilise la carte Wi-Fi PCIe / CNVi intégrée de votre PC portable ou fixe — a
 | **Realtek** | `devourer` | RTL8851BU · USB<br><sub>0BDA:B851 · MI_02</sub> | À la demande · USB | <img src="../badges/tier-gold.png" alt="Gold" height="24"><br><sub>[#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779)</sub> |
 | **Realtek** | `devourer` | RTL8811CU · USB<br><sub>0BDA:C811</sub> | À la demande · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#614](https://github.com/zheznanohana/nekodrop/issues/614)</sub> |
 | **UGREEN** | `aicradio` | AIC8800DC · USB<br><sub>A69C:88DE</sub> | À la demande · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
+| **Realtek** | `devourer` | RTL8812CU · USB<br><sub>0BDA:C812</sub> | À la demande · USB | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"> |
 | **Intel** | `iwmradio` | AC 9560 · Jefferson Peak<br><sub>8086:A370</sub> | Simultané / À la demande 🧪 | <img src="../badges/tier-platinum.png" alt="Platinum" height="24"><br><sub>[#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815)</sub> |
 | **Intel** | `iwmradio` | AC 9260 · Thunder Peak<br><sub>8086:2526</sub> | À la demande | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>[#777](https://github.com/zheznanohana/nekodrop/issues/777)</sub> |
 | **Intel** | `iwmradio` | AC 8265 · 8000 family<br><sub>8086:24FD</sub> | À la demande 🧪 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>Expérimental : le démarrage, le transfert bidirectionnel et la restitution de la carte n'ont pas été vérifiés sur un 8265 réel.</sub> |
@@ -195,7 +196,7 @@ Utilise la carte Wi-Fi PCIe / CNVi intégrée de votre PC portable ou fixe — a
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · 80001EAC</sub> | À la demande | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#743](https://github.com/zheznanohana/nekodrop/issues/743)</sub> |
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · E0E617AA</sub> | À la demande | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
 
-**[Compatibilité et tests ↗](https://nekodrop.studiozhe.com/cards/?lang=fr)** · Compatibles / En cours / Non pris en charge · 2026-12-26
+**[Compatibilité et tests ↗](https://nekodrop.studiozhe.com/cards/?lang=fr)** · Compatibles / En cours / Non pris en charge · 2026-12-28
 <!-- cards:end -->
 
 > **Promotion et rétrogradation :** Toute carte progresse (Bronze → Silver → Gold → Platinum → Diamond) dès que des rapports de diagnostic et mesures réelles répondent aux critères ; les cartes présentant des régressions graves non maintenues peuvent être rétrogradées.

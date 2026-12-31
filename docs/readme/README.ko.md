@@ -188,6 +188,7 @@
 | **Realtek** | `devourer` | RTL8851BU · USB<br><sub>0BDA:B851 · MI_02</sub> | 온디맨드 · USB | <img src="../badges/tier-gold.png" alt="Gold" height="24"><br><sub>[#775](https://github.com/zheznanohana/nekodrop/issues/775) [#779](https://github.com/zheznanohana/nekodrop/issues/779)</sub> |
 | **Realtek** | `devourer` | RTL8811CU · USB<br><sub>0BDA:C811</sub> | 온디맨드 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#614](https://github.com/zheznanohana/nekodrop/issues/614)</sub> |
 | **UGREEN** | `aicradio` | AIC8800DC · USB<br><sub>A69C:88DE</sub> | 온디맨드 · USB | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
+| **Realtek** | `devourer` | RTL8812CU · USB<br><sub>0BDA:C812</sub> | 온디맨드 · USB | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"> |
 | **Intel** | `iwmradio` | AC 9560 · Jefferson Peak<br><sub>8086:A370</sub> | 동시 / 온디맨드 🧪 | <img src="../badges/tier-platinum.png" alt="Platinum" height="24"><br><sub>[#653](https://github.com/zheznanohana/nekodrop/issues/653) [#659](https://github.com/zheznanohana/nekodrop/issues/659) [#799](https://github.com/zheznanohana/nekodrop/issues/799) [#809](https://github.com/zheznanohana/nekodrop/issues/809) [#815](https://github.com/zheznanohana/nekodrop/issues/815)</sub> |
 | **Intel** | `iwmradio` | AC 9260 · Thunder Peak<br><sub>8086:2526</sub> | 온디맨드 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>[#777](https://github.com/zheznanohana/nekodrop/issues/777)</sub> |
 | **Intel** | `iwmradio` | AC 8265 · 8000 family<br><sub>8086:24FD</sub> | 온디맨드 🧪 | <img src="../badges/tier-bronze.png" alt="Bronze" height="24"><br><sub>실험적: 실제 8265 하드웨어에서 시작, 양방향 전송 및 카드 반환을 아직 검증하지 않았습니다.</sub> |
@@ -195,7 +196,7 @@
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · 80001EAC</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"><br><sub>[#743](https://github.com/zheznanohana/nekodrop/issues/743)</sub> |
 | **Qualcomm** | `qcaradio` | WCN7850 · FastConnect 7800<br><sub>17CB:1107 · E0E617AA</sub> | 온디맨드 | <img src="../badges/tier-silver.png" alt="Silver" height="24"> |
 
-**[지원 현황 및 테스트 ↗](https://nekodrop.studiozhe.com/cards/?lang=ko)** · 지원됨 / 개발 중 / 미지원 · 2026-12-26
+**[지원 현황 및 테스트 ↗](https://nekodrop.studiozhe.com/cards/?lang=ko)** · 지원됨 / 개발 중 / 미지원 · 2026-12-28
 <!-- cards:end -->
 
 > **승급 및 강등:** 실기기 진단 보고서와 기준 속도 측정 기록을 제출하면 티어가 승급되며(Bronze → Silver → Gold → Platinum → Diamond), 심각한 회귀가 장기간 방치되면 강등될 수 있습니다.

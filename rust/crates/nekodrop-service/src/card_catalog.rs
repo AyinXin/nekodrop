@@ -69,6 +69,9 @@ pub enum ChipKind {
     Rtl8851Usb,
     /// AICSemi / UGREEN AIC8800DC (USB A69C:88DE, 2.4 GHz): nekodrop-radio-aic.exe over WinUSB.
     Aic8800Dc,
+    /// RTL8812CU (USB 0BDA:C812, Jaguar3 rtl8822c, 2T2R): the devourer Jaguar3 path
+    /// over WinUSB. On-demand only, no measured throughput config yet.
+    Rtl8812Usb,
     Rtw89,
     Mt7902,
     Mt7925,
@@ -79,7 +82,7 @@ pub enum ChipKind {
 }
 
 impl ChipKind {
-    /// All 14 built-in chip kinds (excluding external `Plugin`).
+    /// All 15 built-in chip kinds (excluding external `Plugin`).
     pub const BUILTINS: &'static [ChipKind] = &[
         ChipKind::Iwx,
         ChipKind::Iwm,
@@ -89,6 +92,7 @@ impl ChipKind {
         ChipKind::Rtl8821Usb,
         ChipKind::Rtl8851Usb,
         ChipKind::Aic8800Dc,
+        ChipKind::Rtl8812Usb,
         ChipKind::Rtw89,
         ChipKind::Mt7902,
         ChipKind::Mt7925,
@@ -211,6 +215,15 @@ impl AdapterCapabilities {
     };
     /// RTL8851BU: native 8851B 1SS BB/RF over WinUSB, on demand only.
     pub const RTL8851_USB: Self = Self {
+        supports_concurrent_wifi: false,
+        supports_fast_send: false,
+        supports_aggregate: false,
+        min_bar_bytes: 0,
+        station_on_24ghz: true,
+    };
+    /// RTL8812CU (USB, Jaguar3 rtl8822c): the same devourer radio over WinUSB, monitor/inject
+    /// only, 2T2R, no measured throughput config yet, and WinUSB maps no register BAR.
+    pub const RTL8812_USB: Self = Self {
         supports_concurrent_wifi: false,
         supports_fast_send: false,
         supports_aggregate: false,
@@ -984,6 +997,26 @@ pub fn builtin_profiles() -> Vec<AdapterProfile> {
             plugin_id: None,
             plugin_launch: None,
         },
+        // Realtek RTL8812CU (USB 0BDA:C812, single Wi-Fi interface): Jaguar3 rtl8822c, 2T2R 11ac, on the
+        // same devourer radio over WinUSB (nekodrop-radio-rtl.exe --usb 0bda:c812). On demand only,
+        // conservative 40 MHz HT MCS7/40 on 5 GHz (20 MHz on 2.4 GHz), no register BAR; experimental.
+        AdapterProfile {
+            vendor_id: "0BDA".to_string(),
+            device_id: "C812".to_string(),
+            vendor_name: "Realtek".to_string(),
+            family_name: "RTL8812CU (USB, experimental)".to_string(),
+            chip: ChipKind::Rtl8812Usb,
+            capabilities: AdapterCapabilities::RTL8812_USB,
+            bus: RadioBus::Usb,
+            active: true,
+            radio_family: None,
+            proxy_inf_name: USB_PROXY_INF.to_string(),
+            proxy_service: USB_PROXY_SERVICE.to_string(),
+            proxy_provider: PROXY_PROVIDER.to_string(),
+            vendor_provider_patterns: to_string_vec(REALTEK_PROVIDERS),
+            plugin_id: None,
+            plugin_launch: None,
+        },
         // Realtek RTL8851BU: AX 1SS combo, WLAN MI_02 only; MI_00 stays with
         // Microsoft Bluetooth. Native 8851B BB/RF tables and calibration run
         // through the Kestrel USB daemon; On-Demand only.
@@ -1364,6 +1397,16 @@ pub fn manual_models() -> Vec<ManualModel> {
             bus: RadioBus::Usb,
             vendor_name: "UGREEN",
         },
+        ManualModel {
+            key: "rtl8812cu",
+            name: "Realtek RTL8812CU (USB, experimental)",
+            vendor_id: "0BDA",
+            chip: ChipKind::Rtl8812Usb,
+            capabilities: AdapterCapabilities::RTL8812_USB,
+            vendor_provider_patterns: REALTEK_PROVIDERS,
+            bus: RadioBus::Usb,
+            vendor_name: "Realtek",
+        },
     ]
 }
 
@@ -1551,9 +1594,9 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_49_active_unique_valid_profiles() {
+    fn catalog_has_50_active_unique_valid_profiles() {
         let profiles = builtin_profiles();
-        assert_eq!(profiles.len(), 49);
+        assert_eq!(profiles.len(), 50);
         assert!(profiles.iter().all(|p| p.active));
 
         let mut seen = HashSet::new();
@@ -1865,6 +1908,15 @@ mod tests {
         assert_eq!(c811.capabilities, AdapterCapabilities::RTL8821_USB);
         assert_eq!(c811.bus, RadioBus::Usb);
         assert!(match_active(r"USB\VID_0BDA&PID_C8110\1").is_none());
+
+        // RTL8812CU (0BDA:C812): the Jaguar3 rtl8822c radio as a single-interface USB device.
+        let c812 = match_active(r"USB\VID_0BDA&PID_C812\123456").unwrap();
+        assert_eq!(c812.device_id, "C812");
+        assert_eq!(c812.family_name, "RTL8812CU (USB, experimental)");
+        assert_eq!(c812.chip, ChipKind::Rtl8812Usb);
+        assert_eq!(c812.capabilities, AdapterCapabilities::RTL8812_USB);
+        assert_eq!(c812.bus, RadioBus::Usb);
+        assert!(match_active(r"USB\VID_0BDA&PID_C8120\1").is_none());
     }
 
     #[test]
@@ -1956,6 +2008,10 @@ mod tests {
         assert_eq!(m8811.chip, ChipKind::Rtl8821Usb);
         assert_eq!(m8811.capabilities, AdapterCapabilities::RTL8821_USB);
         assert_eq!(m8811.bus, RadioBus::Usb);
+        let m8812 = manual_profile(r"USB\VID_0BDA&PID_C812", "rtl8812cu").unwrap();
+        assert_eq!(m8812.chip, ChipKind::Rtl8812Usb);
+        assert_eq!(m8812.capabilities, AdapterCapabilities::RTL8812_USB);
+        assert_eq!(m8812.bus, RadioBus::Usb);
         assert!(manual_profile(r"PCI\VEN_2357&DEV_0150", "rtl8832cu").is_none());
         assert!(manual_profile(r"USB\VID_2357&PID_0150", "rtl8852ce").is_none());
         assert!(manual_profile(r"PCI\VEN_10EC&DEV_C852", "qu").is_none());

@@ -93,6 +93,14 @@
     "listed"
   ],
   [
+    "USB\\VID_0BDA&PID_C812",
+    "listed"
+  ],
+  [
+    "USB\\VID_0BDA&PID_C8120",
+    "invalid"
+  ],
+  [
     "PCI\\VEN_8086&DEV_3165",
     "LAN-only"
   ],
