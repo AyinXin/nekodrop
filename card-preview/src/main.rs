@@ -138,7 +138,11 @@ impl CardPreview {
         f: impl Fn(&mut Self) + 'static,
     ) -> Stateful<Div> {
         let knob_left = if on { 11.5 } else { 1.5 };
-        box_at(x, y, 0., 26.)
+        div()
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .h(px(26.))
             .flex()
             .items_center()
             .gap(px(6.))
@@ -342,7 +346,10 @@ impl CardPreview {
 
         // Send button.
         card = card.child(
-            box_at(129., 433., 124., 36.)
+            div()
+                .absolute()
+                .left(px(129.))
+                .top(px(433.))
                 .flex()
                 .items_center()
                 .justify_center()
