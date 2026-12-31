@@ -154,13 +154,10 @@ impl CoreRuntime {
         // Keep diagnostics available on corrupt settings, without starting engines on defaults.
         if let Ok(mut initial) = settings.load() {
             hosts.modules.apply_to_settings(&mut initial);
-            // Live-read the Windows display name ("{user} 的 {computer}"); persist
-            // the rename so engines and the UI show it from the first launch on.
-            if initial.follow_pc_name(&machine_name()) {
-                if let Ok(doc) = serde_json::to_value(&initial) {
-                    let _ = settings.save_desktop(&doc);
-                }
-            }
+            // Compose the Windows display name in memory only ("{user} 的 {computer}"):
+            // never write settings as a startup side effect; the rename persists on
+            // the next natural save. User-typed names stay.
+            initial.follow_pc_name(&machine_name());
             hosts.apply(initial);
         }
         Self {
@@ -255,6 +252,10 @@ impl CoreRuntime {
         let mut hosts = self.hosts.lock().unwrap();
         let mut settings = self.settings.load()?;
         hosts.modules.apply_to_settings(&mut settings);
+        // Present the composed Windows name ("{user} 的 {computer}") live without
+        // writing settings as a read side effect; the rename persists on the next
+        // natural save. User-typed names stay.
+        settings.follow_pc_name(&machine_name());
         hosts.apply(settings.clone());
         Ok(settings)
     }
