@@ -206,21 +206,39 @@ public sealed class Settings
     /// <summary>
     /// A device name taken from Windows follows it when the PC is renamed, or when
     /// the settings were copied to another PC (#479). One the user typed stays.
+    /// The Windows name is the composed "{user} 的 {computer}" display name.
     /// True when something changed.
     /// </summary>
     internal bool FollowPcName(string pc)
     {
-        var fromPc = string.IsNullOrWhiteSpace(DeviceName) || DeviceName == pc || DeviceName == DeviceNameFromPc;
-        if (!fromPc || (DeviceName == pc && DeviceNameFromPc == pc)) return false;
-        DeviceName = DeviceNameFromPc = pc;
+        var display = DisplayName(pc);
+        var snapshot = DeviceNameFromPc;
+        var derived = snapshot is not null
+            ? DeviceName == pc || DeviceName == display || DeviceName == snapshot
+                || DeviceName.EndsWith($" 的 {snapshot}", StringComparison.Ordinal)
+            : DeviceName == pc || DeviceName == display;
+        var fromPc = string.IsNullOrWhiteSpace(DeviceName) || derived;
+        var unchanged = DeviceName == display && snapshot is not null
+            && (snapshot == pc || snapshot == DeviceName);
+        if (!fromPc || unchanged) return false;
+        DeviceName = display;
+        DeviceNameFromPc = pc;
         return true;
+    }
+
+    /// <summary>The composed Windows name: "{user} 的 {computer}", read live.</summary>
+    internal static string DisplayName(string pc)
+    {
+        var user = (Environment.UserName ?? string.Empty).Trim();
+        return user.Length > 0 ? $"{user} 的 {pc}" : pc;
     }
 
     /// <summary>What the user put in the name box; an empty box goes back to the Windows name.</summary>
     internal void SetDeviceName(string name, string pc)
     {
-        DeviceName = name.Length > 0 ? name : pc;
-        DeviceNameFromPc = DeviceName == pc ? pc : null;
+        var display = DisplayName(pc);
+        DeviceName = name.Length > 0 ? name : display;
+        DeviceNameFromPc = DeviceName == pc || DeviceName == display ? pc : null;
     }
 
     /// <summary>Set by --snapshot and other offline renders: they change settings to draw a window and must not keep them.</summary>

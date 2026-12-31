@@ -200,7 +200,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            device_name: machine_name(),
+            device_name: current_display_name(&machine_name()),
             device_name_from_pc: None,
             save_folder: default_save_folder(),
             custom_save_folder: None,
@@ -303,29 +303,42 @@ impl Settings {
 
     /// A device name taken from Windows follows it when the PC is renamed, or when
     /// settings were copied to another PC (#479). A user-typed name stays.
+    /// The Windows name is the composed "{user} 的 {computer}" display name.
     /// Returns `true` when something changed.
     pub fn follow_pc_name(&mut self, pc: &str) -> bool {
-        let from_pc = self.device_name.trim().is_empty()
-            || self.device_name == pc
-            || self.device_name_from_pc.as_deref() == Some(self.device_name.as_str());
-        if !from_pc
-            || (self.device_name == pc && self.device_name_from_pc.as_deref() == Some(pc))
-        {
+        let display = current_display_name(pc);
+        let snapshot = self.device_name_from_pc.as_deref();
+        let derived = match snapshot {
+            Some(v) => {
+                self.device_name == pc
+                    || self.device_name == display
+                    || self.device_name == v
+                    || self.device_name.ends_with(&format!(" 的 {v}"))
+            }
+            None => self.device_name == pc || self.device_name == display,
+        };
+        let from_pc = self.device_name.trim().is_empty() || derived;
+        // Already showing the composed name for this PC: nothing to save.
+        let unchanged = self.device_name == display
+            && snapshot.map_or(false, |v| v == pc || v == self.device_name);
+        if !from_pc || unchanged {
             return false;
         }
-        self.device_name = pc.to_string();
+        self.device_name = display;
         self.device_name_from_pc = Some(pc.to_string());
         true
     }
 
-    /// Updates `DeviceName` from the UI name box; an empty box reverts to the Windows name.
+    /// Updates `DeviceName` from the UI name box; an empty box reverts to the
+    /// composed Windows name.
     pub fn set_device_name(&mut self, name: &str, pc: &str) {
+        let display = current_display_name(pc);
         self.device_name = if !name.is_empty() {
             name.to_string()
         } else {
-            pc.to_string()
+            display.clone()
         };
-        self.device_name_from_pc = if self.device_name == pc {
+        self.device_name_from_pc = if self.device_name == pc || self.device_name == display {
             Some(pc.to_string())
         } else {
             None
@@ -349,6 +362,23 @@ pub fn machine_name() -> String {
         .ok()
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "nekodrop".to_string())
+}
+
+/// Composes the default device name shown to other devices: "{user} 的 {computer}".
+/// The user name is read live so renames apply on the next launch. Without a
+/// user name (services, CI) the bare computer name keeps the old behaviour.
+pub fn display_device_name(user: Option<&str>, pc: &str) -> String {
+    match user.map(str::trim).filter(|u| !u.is_empty()) {
+        Some(user) => format!("{user} 的 {pc}"),
+        None => pc.to_string(),
+    }
+}
+
+fn current_display_name(pc: &str) -> String {
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .ok();
+    display_device_name(user.as_deref(), pc)
 }
 
 fn default_save_folder() -> String {
@@ -544,14 +574,28 @@ mod tests {
     }
 
     #[test]
+    fn display_name_composes_user_and_computer() {
+        assert_eq!(
+            display_device_name(Some("Ayin"), "LAPTOP-1"),
+            "Ayin 的 LAPTOP-1"
+        );
+        assert_eq!(display_device_name(Some("  "), "PC"), "PC");
+        assert_eq!(display_device_name(None, "PC"), "PC");
+    }
+
+    #[test]
     fn follow_pc_name_and_set_device_name_match_csharp() {
+        let user = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .ok();
+        let display = |pc: &str| display_device_name(user.as_deref(), pc);
         let mut s = Settings {
             device_name: "OLD-PC".into(),
             device_name_from_pc: Some("OLD-PC".into()),
             ..Settings::default()
         };
         assert!(s.follow_pc_name("NEW-PC"));
-        assert_eq!(s.device_name, "NEW-PC");
+        assert_eq!(s.device_name, display("NEW-PC"));
         assert_eq!(s.device_name_from_pc.as_deref(), Some("NEW-PC"));
         assert!(!s.follow_pc_name("NEW-PC"));
 
@@ -562,10 +606,27 @@ mod tests {
         assert!(!s.follow_pc_name("OTHER-PC"));
         assert_eq!(s.device_name, "My Custom Name");
 
-        // Clearing box reverts to PC name and re-enables tracking
+        // Clearing box reverts to the composed PC name and re-enables tracking
         s.set_device_name("", "OTHER-PC");
-        assert_eq!(s.device_name, "OTHER-PC");
+        assert_eq!(s.device_name, display("OTHER-PC"));
         assert_eq!(s.device_name_from_pc.as_deref(), Some("OTHER-PC"));
+
+        // A bare Windows name from an older file upgrades to the display name.
+        let mut old = Settings {
+            device_name: "GT37".into(),
+            device_name_from_pc: Some("GT37".into()),
+            ..Settings::default()
+        };
+        assert!(old.follow_pc_name("GT37"));
+        assert_eq!(old.device_name, display("GT37"));
+        // A composed name taken under an old user name follows a user rename.
+        let mut renamed_user = Settings {
+            device_name: format!("SomeoneElse 的 GT37"),
+            device_name_from_pc: Some("GT37".into()),
+            ..Settings::default()
+        };
+        assert!(renamed_user.follow_pc_name("GT37"));
+        assert_eq!(renamed_user.device_name, display("GT37"));
     }
 
     #[test]

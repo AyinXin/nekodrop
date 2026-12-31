@@ -7,7 +7,7 @@ use crate::{
     plugin_host::{sanitize_service_state, PluginHost},
     protocols::{ProtocolHost, ProtocolSpec},
     service_link::ServiceLink,
-    settings::Settings,
+    settings::{machine_name, Settings},
     transport::{Launch, Tasks},
 };
 use serde_json::{json, Value};
@@ -154,6 +154,13 @@ impl CoreRuntime {
         // Keep diagnostics available on corrupt settings, without starting engines on defaults.
         if let Ok(mut initial) = settings.load() {
             hosts.modules.apply_to_settings(&mut initial);
+            // Live-read the Windows display name ("{user} 的 {computer}"); persist
+            // the rename so engines and the UI show it from the first launch on.
+            if initial.follow_pc_name(&machine_name()) {
+                if let Ok(doc) = serde_json::to_value(&initial) {
+                    let _ = settings.save_desktop(&doc);
+                }
+            }
             hosts.apply(initial);
         }
         Self {

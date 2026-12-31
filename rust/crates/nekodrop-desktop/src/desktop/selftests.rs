@@ -165,9 +165,15 @@ pub(super) fn run(args: &[String]) -> Result<bool, Box<dyn std::error::Error>> {
             check!(router.resolve_for("pic.jpg", None) == root.to_path_buf());
         }
         "device-name" => {
+            let user = std::env::var("USERNAME")
+                .or_else(|_| std::env::var("USER"))
+                .ok();
+            let display = |pc: &str| {
+                nekodrop_core::settings::display_device_name(user.as_deref(), pc)
+            };
             let mut s = Settings::default();
             s.set_device_name("", "PC");
-            check!(s.follow_pc_name("Laptop") && s.device_name == "Laptop");
+            check!(s.follow_pc_name("Laptop") && s.device_name == display("Laptop"));
             s.set_device_name("私のPC", "Laptop");
             check!(!s.follow_pc_name("New"));
             s.save(&root.join("s.json"))?;
