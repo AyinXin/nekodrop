@@ -257,14 +257,24 @@ impl CardPreview {
             } else {
                 "双击发送文件"
             };
-            node = node.child(div().mt(px(1.)).child(text(hint, 9.5, ink(0.86))));
+            node = node.child(
+                div()
+                    .mt(px(1.))
+                    .px(px(6.))
+                    .rounded(px(7.))
+                    .bg(tint(0x16243d, 0.55))
+                    .child(text(hint, 9.5, ink(0.94))),
+            );
         }
-        node.id(("card-dev", i)).cursor_pointer().on_click(
-            cx.listener(move |this, _, _, cx| {
-                this.click(i);
-                cx.notify();
-            }),
-        )
+        node.id(("card-dev", i))
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                    this.click(i);
+                    cx.notify();
+                }),
+            )
     }
 
     fn toggle(
