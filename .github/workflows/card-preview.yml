@@ -2,6 +2,12 @@ name: card-preview
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - ui/card-preview
+    paths:
+      - 'card-preview/**'
+      - '.github/workflows/card-preview.yml'
 
 permissions:
   contents: read
