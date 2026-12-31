@@ -160,10 +160,10 @@ pub const WIFI: usize = 10;
 /// strip: Home stays highlighted and leads back.
 pub const HISTORY: usize = 11;
 pub const RAIL: f32 = 48.;
-pub const WIDE_RAIL: f32 = 176.;
+pub const WIDE_RAIL: f32 = 300.;
 pub const TOP_RAIL: f32 = 44.;
 pub const HOME: f32 = 420. + RAIL;
-pub const FULL: f32 = 728.;
+pub const FULL: f32 = 1160.;
 const ITEMS: [(&str, &str); 10] = [
     ("nav.home", "\u{e80f}"),
     ("set.tab.general", "\u{e713}"),
@@ -799,7 +799,7 @@ impl Ui {
                     16. - 1.5 * lift,
                     glyph,
                     15.5 + lift * 1.5,
-                    if sel || hot { TEAL } else { SUB },
+                    if sel { INK } else { SUB },
                 ));
                 if i == WIFI + 1 && !self.state.wifi["ssid"].as_str().unwrap_or("").is_empty() {
                     row = row.child(radar::disc(24., 22., 3., GREEN))
@@ -855,6 +855,15 @@ impl Ui {
                     }));
                 bar = bar.child(rail_button(button, i, &self.state.apps, self.nav.rail_hold.as_ref(), cx));
             }
+            if text > 0.01 {
+                let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+                let profile = panel(pill_x, 8., item_w, 56., 4., PANEL)
+                    .child(at(10., 10., 36., 36.).rounded_full().bg(rgb(0xe3e3e3)).child(
+                        icon(18., 18., "\u{e77b}", 17., SUB),
+                    ))
+                    .child(txt(56., 14., item_w - 66., user, 13., INK));
+                bar = bar.child(profile);
+            }
             let plane_h = (height - top_inset - bottom_inset - 56. * expansion).max(1.);
             let plane = at(0., top_inset, width, plane_h).bg(wash);
             if visible > 0. {
@@ -899,7 +908,7 @@ impl Ui {
         } else {
             self.nav.bar_h = 0.;
             let rail = if let Some(pages) = self.nav.pages {
-                let end = (pages.full - forms::WIDTH).clamp(RAIL, 176.);
+                let end = (pages.full - forms::WIDTH).clamp(RAIL, WIDE_RAIL);
                 RAIL + (end - RAIL) * pages.progress(width)
             } else if wide {
                 moving_strip.unwrap_or((width - forms::WIDTH).clamp(RAIL, WIDE_RAIL))
@@ -919,15 +928,16 @@ impl Ui {
                 * if self.nav.pages.is_some() { 1. } else { reveal };
             let (rail_y, rail_span_h) = layout.side_rail_band(height);
             let rows = 10. + (show_mcp as u8 as f32) + app_tabs.len() as f32;
-            let rail_height = (rail_span_h + 40.).max(88. + 19. * rows);
-            let step = ((rail_span_h - 48.) / rows).clamp(19., 43.);
-            let h = (step - 4.).clamp(18., 38.);
+            const PROFILE_H: f32 = 64.;
+            let rail_height = (rail_span_h + 40.).max(88. + 19. * rows) + PROFILE_H;
+            let step = ((rail_span_h - 48.) / rows).clamp(19., 48.);
+            let h = (step - 4.).clamp(18., 40.);
             let gap = ((rail_span_h - 8. - rows * step) / 3.).clamp(0., 12.);
             let rank_y = |rank: usize| {
                 if rank + 2 >= order.len() {
                     rail_height - 10. - (order.len() - rank) as f32 * step
                 } else {
-                    50. + step * rank as f32 + if rank >= 5 { 2. * gap } else if rank > 0 { gap } else { 0. }
+                    50. + PROFILE_H + step * rank as f32 + if rank >= 5 { 2. * gap } else if rank > 0 { gap } else { 0. }
                 }
             };
             let pos = |i: usize| rank_y(order.iter().position(|id|*id==i).unwrap_or(0));
@@ -936,30 +946,8 @@ impl Ui {
             let trailing = motion::glide_to(w, cx, "rail-tail", pos(current), self.still, 0.28);
             let length = (trailing - y).clamp(-12., 12.);
             let pill_x = if right_rail { 4. } else { 8. };
-            let accent_x = if right_rail {
-                pill_x + item_w - 3.
-            } else {
-                pill_x
-            };
             let mut bar = div()
-                .child(at(pill_x, y, item_w, h).shape(Part::Chip, 9.).bg(rgb(TINT)))
-                .child(
-                    at(
-                        accent_x,
-                        y + h / 2. - 8. + length.min(0.),
-                        3.,
-                        16. + length.abs(),
-                    )
-                    .shape(Part::Progress, parts::ROUND)
-                    .bg(rgb(TEAL)),
-                );
-            if gap >= 6. {
-                for i in [1, 5, order.len()-2] {
-                    bar = bar.child(
-                        at(16., rank_y(i) - gap / 2. - 3., (rail - 32.).max(24.), 1.).bg(rgb(EDGE)),
-                    )
-                }
-            }
+                .child(at(pill_x, y, item_w, h).shape(Part::Chip, 4.).bg(rgb(0xe5e5e5)));
             for &i in &order {
                 let (label, glyph) =
                     if let Some((_, name, icon)) = app_tabs.iter().find(|t| t.0 == i) {
@@ -1009,7 +997,7 @@ impl Ui {
                         13.
                     };
                     row = row.child(
-                        txt(42., h / 2., rail - 65., label.clone(), sz, INK)
+                        txt(44., h / 2., rail - 60., label.clone(), sz, INK)
                             .when(sel, strong)
                             .opacity(text),
                     );
@@ -1024,7 +1012,7 @@ impl Ui {
                     } else {
                         rail + 5.
                     };
-                    let hy = rail_y + (pos(i) - 40.) + (h - 28.) / 2.;
+                    let hy = rail_y + (pos(i) - 40.) + (h - 28.) / 2. + if text < 0.1 { 0. } else { 0. };
                     hint = Some(
                         panel(hx, hy, size, 28., 7., CARD)
                             .child(txt(9., 14., size - 18., label.clone(), 12., INK))

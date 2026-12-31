@@ -168,7 +168,7 @@ fn read_size(path: Option<&std::path::Path>, wide: bool) -> (f32, f32) {
     } else {
         get("home", navigation::HOME, navigation::HOME)
     };
-    (width, get("height", 700., MIN_HEIGHT))
+    (width, get("height", if wide { 790. } else { 700. }, MIN_HEIGHT))
 }
 pub fn panel_size(demo: bool, wide: bool, hidden: bool) -> (f32, f32) {
     let (width, height) = read_size(geometry_file(demo).as_deref(), wide);
@@ -259,8 +259,8 @@ fn manual_dimensions_survive_reopen_and_switches() {
     assert_eq!(presented_width(728., true, true), forms::WIDTH);
     assert_eq!(presented_width(728., true, false), 728.);
     assert_eq!(presented_width(600., true, true), forms::WIDTH);
-    assert_eq!(presented_width(900., true, true), 724.);
-    assert_eq!(724. + rail_discount(true, true), 900.);
+    assert_eq!(presented_width(900., true, true), 600.);
+    assert_eq!(600. + rail_discount(true, true), 900.);
     let compact_width = 472.;
     remember_size(
         &path,
@@ -278,7 +278,7 @@ fn manual_dimensions_survive_reopen_and_switches() {
     assert_eq!(read(false), (520., 664.));
     assert_eq!(read(true), (786., 664.));
     std::fs::write(&path, b"not json").unwrap();
-    assert_eq!(read(true), (728., 700.));
+    assert_eq!(read(true), (1160., 790.));
 }
 
 pub fn install_caption(win: &Window, main: bool, settings: bool) {

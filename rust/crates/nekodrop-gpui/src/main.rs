@@ -530,7 +530,7 @@ impl Ui {
         let (w, h) = match page {
             Main if self.frozen => (
                 if settings.is_some(){navigation::FULL}else{navigation::HOME},
-                if self.response==0{1000.}else{700.}
+                if self.response==0{1000.}else{790.}
             ),
             Main => placement::panel_size(self.demo,settings.is_some(),child.nav.hidden),
             Settings => unreachable!(),
