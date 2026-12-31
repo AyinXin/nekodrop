@@ -41,7 +41,7 @@ fn fade(angle: f32, from: Rgba, to: Rgba) -> Background {
 fn soft_shadow(y: f32, blur: f32, color: Rgba) -> Vec<BoxShadow> {
     vec![BoxShadow {
         inset: false,
-        color,
+        color: color.into(),
         offset: point(px(0.), px(y)),
         blur_radius: px(blur),
         spread_radius: px(0.),
@@ -189,14 +189,14 @@ impl CardPreview {
             .shadow(vec![
                 BoxShadow {
                     inset: false,
-                    color: tint(0x243858, 0.30),
+                    color: tint(0x243858, 0.30).into(),
                     offset: point(px(0.), px(24.)),
                     blur_radius: px(52.),
                     spread_radius: px(0.),
                 },
                 BoxShadow {
                     inset: false,
-                    color: tint(0x243858, 0.16),
+                    color: tint(0x243858, 0.16).into(),
                     offset: point(px(0.), px(8.)),
                     blur_radius: px(16.),
                     spread_radius: px(0.),
