@@ -948,7 +948,6 @@ mod tests {
                 },
             ),
             (
-            (
                 ChipKind::Aic8800Dc,
                 ChipTraits {
                     stop: RadioStop::ExitsOnPipeClose,
