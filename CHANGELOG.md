@@ -6,6 +6,18 @@
 
 ---
 
+## v3.8.8-debug (Debug / 调试版)
+
+### 中文
+
+- 调试构建：基于官方 v3.8.8 源码，合入 RTL8812CU（USB `0BDA:C812`）支持；仅供测试，非正式发布版本。
+
+### English
+
+- Debug build: based on upstream v3.8.8 with RTL8812CU (USB `0BDA:C812`) support added; for testing only, not an official release.
+
+---
+
 ## v3.8.8 (Preview / 预览版)
 
 ### 中文
