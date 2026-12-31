@@ -132,16 +132,11 @@ impl CardPreview {
         id: &'static str,
         label: &'static str,
         on: bool,
-        x: f32,
-        y: f32,
         cx: &mut Context<Self>,
         f: impl Fn(&mut Self) + 'static,
     ) -> Stateful<Div> {
         let knob_left = if on { 11.5 } else { 1.5 };
         div()
-            .absolute()
-            .left(px(x))
-            .top(px(y))
             .h(px(26.))
             .flex()
             .items_center()
@@ -324,44 +319,53 @@ impl CardPreview {
         }
         card = card.child(seg.child(pill));
 
-        // Switches.
-        card = card.child(self.toggle(
-            "card-auto-accept",
-            "自动同意接收",
-            self.auto_accept,
-            40.,
-            358.,
-            cx,
-            |this| this.auto_accept = !this.auto_accept,
-        ));
-        card = card.child(self.toggle(
-            "card-notify",
-            "传完提醒",
-            self.notify_done,
-            226.,
-            358.,
-            cx,
-            |this| this.notify_done = !this.notify_done,
-        ));
+        // Switches and send action form one centered stack under the orbit.
+        let toggles = div()
+            .absolute()
+            .left(px(0.))
+            .right(px(0.))
+            .top(px(366.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(10.))
+            .child(self.toggle(
+                "card-auto-accept",
+                "自动同意接收",
+                self.auto_accept,
+                cx,
+                |this| this.auto_accept = !this.auto_accept,
+            ))
+            .child(self.toggle(
+                "card-notify",
+                "传完提醒",
+                self.notify_done,
+                cx,
+                |this| this.notify_done = !this.notify_done,
+            ));
+        card = card.child(toggles);
 
-        // Send button.
+        let send = div()
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .px(px(16.))
+            .h(px(36.))
+            .rounded(px(18.))
+            .bg(ink(0.17))
+            .border_1()
+            .border_color(ink(0.27))
+            .child(glyph("\u{e898}", 15., ink(1.)))
+            .child(text("选择文件发送", 12.5, ink(1.)));
         card = card.child(
             div()
                 .absolute()
-                .left(px(129.))
-                .top(px(433.))
+                .left(px(0.))
+                .right(px(0.))
+                .top(px(420.))
                 .flex()
-                .items_center()
                 .justify_center()
-                .gap(px(7.))
-                .px(px(16.))
-                .h(px(36.))
-                .rounded(px(18.))
-                .bg(ink(0.17))
-                .border_1()
-                .border_color(ink(0.27))
-                .child(glyph("\u{e898}", 15., ink(1.)))
-                .child(text("选择文件发送", 12.5, ink(1.))),
+                .child(send),
         );
 
         // Settings gear, bottom-right.
