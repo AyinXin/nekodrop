@@ -79,12 +79,20 @@ fn glyph(ch: &'static str, size: f32, color: Rgba) -> Div {
         .child(ch)
 }
 
-const DEVICES: [(&str, &str, f32, f32); 4] = [
-    ("Mate 60 Pro", "\u{e8ea}", 78., 88.),
-    ("iPhone 16 Pro", "\u{e8ea}", 233., 76.),
-    ("MatePad Pro", "\u{e70a}", 100., 210.),
-    ("MateBook", "\u{e7f8}", 240., 190.),
+/// Device buttons drifting inside the orbit: centre x/y (card px) and velocity px/s.
+const DEVICES: [(&str, &str, f32, f32, f32, f32); 4] = [
+    ("Mate 60 Pro", "\u{e8ea}", 101.3, 138.5, 26., 10.),
+    ("iPhone 16 Pro", "\u{e8ea}", 233., 115., -20., 30.),
+    ("MatePad Pro", "\u{e70a}", 110., 241.7, 30., -18.),
+    ("MateBook", "\u{e7f8}", 240., 229., -24., -14.),
 ];
+
+const HUB_CX: f32 = CARD_W / 2.;
+const HUB_CY: f32 = ORBIT_TOP + ORBIT_H / 2.;
+/// Outer disc wall keeps each 22px-radius button inside the 131px disc.
+const WALL_MAX: f32 = 131. - 22.;
+/// The 32px hub is a solid centre: bounce off it instead of sliding under it.
+const WALL_MIN: f32 = 32. + 22. + 2.;
 
 const MODES: [&str; 3] = ["iPhone", "华为荣耀", "安卓"];
 
@@ -92,21 +100,65 @@ struct CardPreview {
     auto_accept: bool,
     notify_done: bool,
     mode: usize,
+    nodes: [(f32, f32, f32, f32); 4],
 }
 
 impl CardPreview {
-    fn new() -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let mut nodes = [(0., 0., 0., 0.); 4];
+        for (slot, (_, _, x, y, vx, vy)) in nodes.iter_mut().zip(DEVICES) {
+            *slot = (x, y, vx, vy);
+        }
+        cx.spawn(async move |weak, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(16))
+                    .await;
+                if weak.upgrade().is_none() {
+                    break;
+                }
+                let _ = weak.update(cx, |this, cx| {
+                    this.step(1. / 60.);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
         Self {
             auto_accept: false,
             notify_done: true,
             mode: 1,
+            nodes,
         }
     }
 
-    fn device(name: &'static str, icon: &'static str, left: f32, top: f32) -> Div {
-        let x = left - 48.;
-        let y = ORBIT_TOP + top - 22.;
-        box_at(x, y, 96., 66.)
+    fn step(&mut self, dt: f32) {
+        for node in &mut self.nodes {
+            let (mut x, mut y, mut vx, mut vy) = *node;
+            x += vx * dt;
+            y += vy * dt;
+            let dx = x - HUB_CX;
+            let dy = y - HUB_CY;
+            let d = (dx * dx + dy * dy).sqrt().max(0.001);
+            if d > WALL_MAX || d < WALL_MIN {
+                let (nx, ny) = (dx / d, dy / d);
+                let limit = if d > WALL_MAX { WALL_MAX } else { WALL_MIN };
+                x = HUB_CX + nx * limit;
+                y = HUB_CY + ny * limit;
+                let vn = vx * nx + vy * ny;
+                if (d > WALL_MAX && vn > 0.) || (d < WALL_MIN && vn < 0.) {
+                    vx -= 2. * vn * nx;
+                    vy -= 2. * vn * ny;
+                }
+            }
+            *node = (x, y, vx, vy);
+        }
+    }
+
+    fn device(name: &'static str, icon: &'static str, x: f32, y: f32) -> Div {
+        let left = x - 48.;
+        let top = y - 22.;
+        box_at(left, top, 96., 66.)
             .flex()
             .flex_col()
             .items_center()
@@ -235,8 +287,9 @@ impl CardPreview {
             .child(box_at(60., 52., 262., 262.).rounded_full().bg(ink(0.075)).border_1().border_color(ink(0.13)))
             .child(box_at(93., 85., 196., 196.).rounded_full().bg(ink(0.04)).border_1().border_color(ink(0.075)));
 
-        for (name, icon, left, top) in DEVICES {
-            card = card.child(Self::device(name, icon, left, top));
+        for (i, d) in DEVICES.iter().enumerate() {
+            let (x, y, _, _) = self.nodes[i];
+            card = card.child(Self::device(d.0, d.1, x, y));
         }
 
         // Hub: this device.
@@ -444,7 +497,7 @@ fn main() {
             },
             |win, cx| {
                 win.set_window_title("NekoDrop · Card Preview");
-                cx.new(|_| CardPreview::new())
+                cx.new(|cx| CardPreview::new(cx))
             },
         )
         .detach();
