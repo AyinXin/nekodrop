@@ -89,10 +89,12 @@ const DEVICES: [(&str, &str, usize, f32, f32); 4] = [
 ];
 
 /// Four concentric orbit lanes shown around the hub (radius in card px).
-const ORBITS: [f32; 4] = [62., 77., 92., 107.];
+/// Kept inside the header (segmented control ends at y=73) and above the switches.
+const ORBITS: [f32; 4] = [60., 73., 86., 99.];
 
 const HUB_CX: f32 = CARD_W / 2.;
-const HUB_CY: f32 = ORBIT_TOP + ORBIT_H / 2.;
+const HUB_CY: f32 = ORBIT_TOP + ORBIT_H / 2. + 20.;
+const DISC_R: f32 = 131.;
 
 const MODES: [&str; 3] = ["iPhone", "华为荣耀", "安卓"];
 
@@ -370,7 +372,7 @@ impl CardPreview {
 
         // Orbit stage: translucent disc plus the four visible lanes.
         card = card.child(
-            box_at(60., 52., 262., 262.)
+            box_at(HUB_CX - DISC_R, HUB_CY - DISC_R, DISC_R * 2., DISC_R * 2.)
                 .rounded_full()
                 .bg(ink(0.075))
                 .border_1()
@@ -389,7 +391,7 @@ impl CardPreview {
         // Hub: this device. Painted under the satellites so their labels stay
         // legible when a button rests against the hub; radii never overlap.
         card = card.child(
-            box_at((CARD_W - 64.) / 2., ORBIT_TOP + ORBIT_H / 2. - 32., 64., 64.)
+            box_at(HUB_CX - 32., HUB_CY - 32., 64., 64.)
                 .rounded_full()
                 .flex()
                 .items_center()
