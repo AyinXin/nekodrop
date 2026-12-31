@@ -172,17 +172,12 @@ impl CardPreview {
 
     fn click(&mut self, i: usize) {
         let now = Instant::now();
-        let double = self.selected == Some(i)
-            && self
-                .last_click
-                .is_some_and(|(j, t)| j == i && now.duration_since(t) < Duration::from_millis(450));
-        if double && self.sending.is_none() {
+        if self.selected == Some(i) && self.sending.is_none() {
+            // Second press of a double click on the parked device sends.
             self.sending = Some((i, now));
             self.sent = None;
-            self.last_click = None;
         } else {
             self.selected = Some(i);
-            self.last_click = Some((i, now));
             self.sending = None;
             self.sent = None;
         }
