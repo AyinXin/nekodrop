@@ -403,7 +403,20 @@ impl CardPreview {
                 .child(glyph("\u{e753}", 30., ink(1.))),
         );
 
-        for (i, d) in DEVICES.iter().enumerate() {
+        // Paint the selected device last so its enlarged button and hint sit on top.
+        let mut order = [0usize, 1, 2, 3];
+        let mut n = 0;
+        for i in 0..4 {
+            if self.selected != Some(i) {
+                order[n] = i;
+                n += 1;
+            }
+        }
+        if let Some(sel) = self.selected {
+            order[3] = sel;
+        }
+        for i in order {
+            let d = &DEVICES[i];
             let sat = &self.sats[i];
             let x = HUB_CX + sat.radius * sat.angle.cos();
             let y = HUB_CY + sat.radius * sat.angle.sin();
