@@ -855,15 +855,6 @@ impl Ui {
                     }));
                 bar = bar.child(rail_button(button, i, &self.state.apps, self.nav.rail_hold.as_ref(), cx));
             }
-            if text > 0.01 {
-                let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
-                let profile = panel(pill_x, 8., item_w, 56., 4., PANEL)
-                    .child(at(10., 10., 36., 36.).rounded_full().bg(rgb(0xe3e3e3)).child(
-                        icon(18., 18., "\u{e77b}", 17., SUB),
-                    ))
-                    .child(txt(56., 14., item_w - 66., user, 13., INK));
-                bar = bar.child(profile);
-            }
             let plane_h = (height - top_inset - bottom_inset - 56. * expansion).max(1.);
             let plane = at(0., top_inset, width, plane_h).bg(wash);
             if visible > 0. {
@@ -1054,6 +1045,15 @@ impl Ui {
                         cx.notify()
                     }));
                 bar = bar.child(rail_button(button, i, &self.state.apps, self.nav.rail_hold.as_ref(), cx));
+            }
+            if text > 0.01 {
+                let user = std::env::var("USERNAME").unwrap_or_else(|_| "user".into());
+                let profile = panel(pill_x, 8., item_w, 56., 4., PANEL)
+                    .child(at(10., 10., 36., 36.).rounded_full().bg(rgb(0xe3e3e3)).child(
+                        icon(18., 18., "\u{e77b}", 17., SUB),
+                    ))
+                    .child(txt(56., 14., item_w - 66., user, 13., INK));
+                bar = bar.child(profile);
             }
             // No enclosing frame: fade the rail seam out before the title and footer.
             let bottom = rail_y + rail_span_h - 56. * expansion;
