@@ -287,12 +287,8 @@ impl CardPreview {
             .child(box_at(60., 52., 262., 262.).rounded_full().bg(ink(0.075)).border_1().border_color(ink(0.13)))
             .child(box_at(93., 85., 196., 196.).rounded_full().bg(ink(0.04)).border_1().border_color(ink(0.075)));
 
-        for (i, d) in DEVICES.iter().enumerate() {
-            let (x, y, _, _) = self.nodes[i];
-            card = card.child(Self::device(d.0, d.1, x, y));
-        }
-
-        // Hub: this device.
+        // Hub: this device. Painted under the satellites so their labels stay
+        // legible when a button rests against the hub; radii never overlap.
         card = card.child(
             box_at((CARD_W - 64.) / 2., ORBIT_TOP + ORBIT_H / 2. - 32., 64., 64.)
                 .rounded_full()
@@ -305,6 +301,11 @@ impl CardPreview {
                 .shadow(soft_shadow(8., 18., tint(0x2f74ef, 0.42)))
                 .child(glyph("\u{e753}", 30., ink(1.))),
         );
+
+        for (i, d) in DEVICES.iter().enumerate() {
+            let (x, y, _, _) = self.nodes[i];
+            card = card.child(Self::device(d.0, d.1, x, y));
+        }
 
         // Header row: title and mode pill.
         card = card
